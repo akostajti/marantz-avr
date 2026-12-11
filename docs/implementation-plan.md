@@ -35,7 +35,7 @@ Not covered: power-cycle at the mains (the owner switched to standby instead), t
   - "Not turned off. Try again." can be hidden by the reconnecting status;
   - closing the Receiver sheet while a manual address is being checked does not cancel it;
   - a receiver without the settings page would ask "could not check" on every Turn off;
-  - turn-off timing needed several review rounds; the last change to it (send without asking only on a fresh "Always On") is covered by tests, not reviewed;
+  - turn-off timing needed several review rounds: keep its rule (send without asking only on a fresh "Always On");
   - the receiver's setting is still changed if "Turn off?" is closed while "Changing…" is shown;
   - a closed sheet can drop keyboard focus if its opener is gone or disabled;
   - a limit hint can outlive a disconnect, and says "Tap +" to keyboard users too;
