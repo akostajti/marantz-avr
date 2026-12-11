@@ -26,8 +26,10 @@ export function App({ controller }: { controller: Controller }) {
   const connected = link === 'connected';
   const standby = connected && isStandby(amp);
   const leavesNetwork = networkControl === 'off-in-standby';
+  // Only a receiver wholly in standby leaves the network: with Zone 2 on, the main zone can be off alone.
+  const asleep = amp.power === false;
   /** Gone because it was turned off, which is not a fault. */
-  const outOfReach = !connected && online && leavesNetwork && isStandby(amp);
+  const outOfReach = !connected && online && leavesNetwork && asleep;
   const stuck = useAfter(!connected && online && !outOfReach, HELP_AFTER_MS);
   const [checking, setChecking] = useState(false);
   const turnOn = useRef<HTMLButtonElement>(null);
@@ -126,7 +128,7 @@ export function App({ controller }: { controller: Controller }) {
         </button>
         <span className="visually-hidden" role="status">
           {status}
-          {standby && leavesNetwork && '. This receiver leaves the network shortly.'}
+          {standby && leavesNetwork && asleep && '. This receiver leaves the network shortly.'}
           {outOfReach && '. Turn it on at the receiver.'}
         </span>
         {connected && !standby && (
@@ -189,7 +191,7 @@ export function App({ controller }: { controller: Controller }) {
       ) : standby ? (
         <section className="message standby">
           <p>Last source: {amp.source ? inputName(amp, amp.source) : '—'}</p>
-          {leavesNetwork && (
+          {leavesNetwork && asleep && (
             <p className="hint">This receiver leaves the network a few seconds after entering standby.</p>
           )}
           <button ref={turnOn} type="button" className="primary turn-on" onClick={() => controller.setPower(true)}>
@@ -210,7 +212,8 @@ export function App({ controller }: { controller: Controller }) {
               aria-disabled={!connected}
               onKeyDown={(e) => {
                 const direction = ['ArrowUp', 'ArrowRight'].includes(e.key) ? 1 : ['ArrowDown', 'ArrowLeft'].includes(e.key) ? -1 : 0;
-                if (!direction) return;
+                // With a modifier it is a shortcut of the browser or system, not a volume step.
+                if (!direction || e.metaKey || e.ctrlKey || e.altKey) return;
                 e.preventDefault();
                 // The keyboard's own repeat rate is far faster than a held button.
                 if (e.repeat && e.timeStamp - lastKeyStep.current < REPEAT_MS) return;

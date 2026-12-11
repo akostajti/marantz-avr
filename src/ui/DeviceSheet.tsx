@@ -10,6 +10,10 @@ export function DeviceSheet({ controller, snapshot, onClose }: { controller: Con
 
   // It may have been changed in the receiver's own menu since the app connected.
   useEffect(() => void controller.refreshSettings(), [controller]);
+  useEffect(() => {
+    controller.setChoosing(true);
+    return () => controller.setChoosing(false);
+  }, [controller]);
 
   async function add(e: React.FormEvent) {
     e.preventDefault();

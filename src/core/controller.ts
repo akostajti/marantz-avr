@@ -58,7 +58,9 @@ export function createController(
 
   let device = loadDevice(storage);
   let connection: Connection | null = null;
-  let stopDiscovery: (() => void) | null = null;
+  let discovery: ReturnType<typeof discover> | null = null;
+  /** True while the list of receivers is on screen. */
+  let choosing = false;
   let running = false;
   /** Invalidates verifications started before the target changed. */
   let epoch = 0;
@@ -138,7 +140,9 @@ export function createController(
           session++;
           if (status === 'connected') {
             hadLink = true;
-            update({ link: status });
+            // It may never be announced or swept, and still belongs in the list.
+            found.set(device!.mac, device!);
+            update({ link: status, devices: [...found.values()] });
             void refreshSettings();
           } else {
             // A stale level must never be used for a ceiling check after reconnecting.
@@ -171,14 +175,17 @@ export function createController(
     link();
   }
 
-  function onDevice(d: Device) {
+  function chooseTheOnlyOne() {
+    if (running && !device && found.size === 1) choose([...found.values()][0]!);
+  }
+
+  function onDevice(d: Device, via: 'bonjour' | 'sweep') {
     found.set(d.mac, d);
     update({ devices: [...found.values()], browseError: null });
     if (!device) {
-      // Give a second receiver a moment to answer before choosing automatically.
-      setTimeout(() => {
-        if (running && !device && found.size === 1) choose([...found.values()][0]!);
-      }, 800);
+      // Give a second receiver a moment to answer before choosing automatically. A sweep takes much
+      // longer than that to reach every address, so its finds are only chosen once it has finished.
+      if (via === 'bonjour') setTimeout(chooseTheOnlyOne, 800);
     } else if (d.mac === device.mac) {
       const moved = d.host !== device.host || d.telnetPort !== device.telnetPort;
       // A working link is left alone, even if the receiver also answers on a second address.
@@ -192,12 +199,13 @@ export function createController(
   function start() {
     if (running) return;
     running = true;
-    stopDiscovery = discover(
+    discovery = discover(
       transport,
       {
         device: onDevice,
         error: (browseError) => update({ browseError }),
-        needsSweep: () => snapshot.link !== 'connected',
+        sweepDone: chooseTheOnlyOne,
+        needsSweep: () => snapshot.link !== 'connected' || choosing,
       },
       options,
     );
@@ -209,10 +217,10 @@ export function createController(
     running = false;
     hadLink = false;
     // Kept so that a receiver that left the network in standby is still explained on return.
-    const leftInStandby = snapshot.networkControl === 'off-in-standby' && isStandby(snapshot.amp);
+    const leftInStandby = snapshot.networkControl === 'off-in-standby' && snapshot.amp.power === false;
     const { power, mainZone, sourceNames, sourceUsed } = snapshot.amp;
-    stopDiscovery?.();
-    stopDiscovery = null;
+    discovery?.stop();
+    discovery = null;
     disconnect();
     found.clear();
     update({ link: 'searching', devices: [], browseError: null, amp: { ...emptyState(), sourceNames, sourceUsed, ...(leftInStandby && { power, mainZone }) } });
@@ -251,6 +259,12 @@ export function createController(
     setSoundMode: (code: string) => /^[A-Z ]{1,20}$/.test(code) && control(`MS${code}`),
     selectDevice: choose,
     refreshSettings,
+
+    /** While the list is shown, the network is searched for other receivers too. */
+    setChoosing(value: boolean) {
+      choosing = value;
+      if (value) discovery?.sweepNow();
+    },
 
     /**
      * Turns the main zone off, unless that might put the receiver out of the app's reach: then 'ask',

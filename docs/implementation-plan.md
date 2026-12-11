@@ -27,12 +27,15 @@ Not covered: power-cycle at the mains (the owner switched to standby instead), t
 - `npm audit` reports `tar` inside `@capacitor/cli` (build tool only, not shipped); `npm audit fix` did not change it.
 - No volume change is shown until the receiver confirms it.
 - Minor review findings left open:
+  - the source list can show only Bluetooth for a moment after connecting;
+  - after raising the volume limit to 98, the 5-step buttons skip 60;
+  - "Not turned off. Try again." can be hidden by the reconnecting status;
+  - closing the Receiver sheet while a manual address is being checked does not cancel it;
   - a receiver without the settings page would ask "could not check" on every Turn off;
   - turn-off timing needed several review rounds; the last change to it (send without asking only on a fresh "Always On") is covered by tests, not reviewed;
   - the receiver's setting is still changed if "Turn off?" is closed while "Changing…" is shown;
   - a closed sheet can drop keyboard focus if its opener is gone or disabled;
   - a limit hint can outlive a disconnect, and says "Tap +" to keyboard users too;
-  - Cmd/Ctrl/Alt + arrow on the volume reading changes the volume;
   - the status can stay "Searching…" after a different device at the saved address goes offline;
   - the first-reply timer assumes no data arrives before the connect call returns (check in the phase 3 transport), and has no test.
 

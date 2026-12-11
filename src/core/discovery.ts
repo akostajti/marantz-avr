@@ -51,40 +51,57 @@ export async function verify(
 
 /**
  * Bonjour browse plus, while `needsSweep()` is true, a periodic sweep of the local /24.
- * Returns a stop function. `onDevice` may be called repeatedly for the same receiver.
+ * `device` may be called repeatedly for the same receiver; `sweepDone` after each pass over the network.
  */
 export function discover(
   transport: Transport,
-  on: { device(d: Device): void; error(e: BrowseError): void; needsSweep(): boolean },
+  on: {
+    device(d: Device, via: 'bonjour' | 'sweep'): void;
+    sweepDone(): void;
+    error(e: BrowseError): void;
+    needsSweep(): boolean;
+  },
   options: DiscoveryOptions = {},
-): () => void {
-  const { sweepAfterMs = 4000, sweepEveryMs = 20000, sweepConcurrency = 24 } = options;
+): { stop(): void; sweepNow(): void } {
+  const { sweepAfterMs = 4000, sweepEveryMs = 20000, sweepConcurrency = 48 } = options;
   let stopped = false;
   const inFlight = new Set<string>();
 
-  async function check(candidate: Partial<BrowseResult> & { host: string }) {
+  async function check(candidate: Partial<BrowseResult> & { host: string }, via: 'bonjour' | 'sweep') {
     const key = `${candidate.host}:${candidate.httpPort ?? DEFAULT_HTTP_PORT}`;
     if (inFlight.has(key)) return;
     inFlight.add(key);
     const device = await verify(transport, candidate, options);
     inFlight.delete(key);
-    if (device && !stopped) on.device(device);
+    if (device && !stopped) on.device(device, via);
   }
 
   const stopBrowse = transport.browse(
     BROWSE_TYPES,
-    (service) => void check(service),
+    (service) => void check(service, 'bonjour'),
     (error) => !stopped && on.error(error),
   );
 
+  let sweeping = false;
   async function sweep() {
+    if (sweeping || stopped) return;
+    sweeping = true;
+    try {
+      await pass();
+    } finally {
+      sweeping = false;
+    }
+  }
+
+  async function pass() {
     const subnet = await transport.localSubnet().catch(() => null);
     if (!subnet) return;
     let next = 1;
     const worker = async () => {
-      while (!stopped && on.needsSweep() && next < 255) await check({ host: `${subnet}.${next++}` });
+      while (!stopped && on.needsSweep() && next < 255) await check({ host: `${subnet}.${next++}` }, 'sweep');
     };
     await Promise.all(Array.from({ length: sweepConcurrency }, worker));
+    if (!stopped) on.sweepDone();
   }
 
   let timer: ReturnType<typeof setTimeout>;
@@ -96,9 +113,12 @@ export function discover(
   };
   schedule(sweepAfterMs);
 
-  return () => {
-    stopped = true;
-    clearTimeout(timer);
-    stopBrowse();
+  return {
+    stop() {
+      stopped = true;
+      clearTimeout(timer);
+      stopBrowse();
+    },
+    sweepNow: () => void sweep(),
   };
 }

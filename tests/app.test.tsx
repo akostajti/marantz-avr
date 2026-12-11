@@ -41,6 +41,22 @@ describe('arrow keys on the volume reading', () => {
     for (let i = 1; i <= 30; i++) press(1000 + i * 33, true);
     expect(stepVolume.mock.calls.length).toBeLessThanOrEqual(5);
   });
+
+  it('leaves shortcuts with a modifier alone', () => {
+    const stepVolume = vi.fn(() => 'send' as const);
+    const controller = {
+      start() {},
+      stop() {},
+      subscribe: () => () => {},
+      getSnapshot: () => snapshot,
+      stepVolume,
+      releaseVolume() {},
+    } as unknown as Controller;
+    render(<App controller={controller} />);
+    for (const modifier of [{ metaKey: true }, { ctrlKey: true }, { altKey: true }])
+      fireEvent.keyDown(screen.getByRole('slider'), { key: 'ArrowUp', ...modifier });
+    expect(stepVolume).not.toHaveBeenCalled();
+  });
 });
 
 describe('turning off', () => {
@@ -146,5 +162,17 @@ describe('a receiver that left the network in standby', () => {
     const controller = { start() {}, stop() {}, subscribe: () => () => {}, getSnapshot: () => state } as unknown as Controller;
     render(<App controller={controller} />);
     expect(screen.getByRole('heading', { name: 'Off, and out of reach' })).toBeTruthy();
+  });
+
+  it('is not claimed when only the main zone is off', () => {
+    const state: Snapshot = {
+      ...snapshot,
+      link: 'reconnecting',
+      networkControl: 'off-in-standby',
+      amp: { ...snapshot.amp, power: true, mainZone: false },
+    };
+    const controller = { start() {}, stop() {}, subscribe: () => () => {}, getSnapshot: () => state } as unknown as Controller;
+    render(<App controller={controller} />);
+    expect(screen.queryByRole('heading', { name: 'Off, and out of reach' })).toBeNull();
   });
 });
