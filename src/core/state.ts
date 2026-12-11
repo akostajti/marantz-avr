@@ -72,14 +72,12 @@ const DEFAULT_NAMES: Record<string, string> = {
   PHONO: 'Phono',
   TUNER: 'Tuner',
   NET: 'HEOS Music',
-  BT: 'Bluetooth',
 };
 
 /** Selectable inputs: those the receiver marks as used, under their user-given names. */
-export function inputs(state: AmpState, capabilityInputs: readonly string[]): Input[] {
-  const codes = Object.keys(state.sourceUsed).filter((c) => state.sourceUsed[c]);
-  // Bluetooth is in the capability list but not in the used-sources reply.
-  if (capabilityInputs.includes('Bluetooth') && !('BT' in state.sourceUsed)) codes.push('BT');
+export function inputs(state: AmpState): Input[] {
+  // No Bluetooth entry: on the NR1200 `SIBT` selects the network source (HEOS Music), see protocol-notes.
+  const codes = Object.keys(state.sourceUsed).filter((c) => state.sourceUsed[c] && c !== 'BT');
   return codes.map((code) => ({ code, name: inputName(state, code) }));
 }
 
