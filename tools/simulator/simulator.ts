@@ -1,0 +1,211 @@
+/** Fake Marantz NR1200. Behaviour marked "assumed" in docs/protocol-notes.md has not been observed on a real amp. */
+import { readFileSync } from 'node:fs';
+import { createServer as createHttpServer } from 'node:http';
+import { createServer as createTcpServer, type AddressInfo, type Socket } from 'node:net';
+import { GET_NETWORK_CONTROL, SET_ALWAYS_ON } from '../../src/core/setup';
+
+const fixture = readFileSync(new URL('./fixtures/Deviceinfo.xml', import.meta.url), 'utf8');
+
+export interface SimOptions {
+  httpPort?: number;
+  telnetPort?: number;
+  mac?: string;
+}
+
+const formatVolume = (v: number) => {
+  const whole = Math.floor(v).toString().padStart(2, '0');
+  return v % 1 ? `${whole}5` : whole;
+};
+
+export async function startSimulator(options: SimOptions = {}) {
+  const state = {
+    power: true,
+    zone: true,
+    volume: 47,
+    muted: false,
+    source: 'TV',
+    soundMode: 'STEREO',
+    mac: options.mac ?? '000000000001',
+    /** '1' Always On, '2' Off In Standby. */
+    networkControl: '1' as '1' | '2',
+    setupLocked: false,
+  };
+  const names: Record<string, string> = {
+    BD: 'Blu-ray/DVD',
+    TV: 'TV Audio',
+    'SAT/CBL': 'Streamer',
+    MPLAY: 'Media Player',
+    GAME: 'Game',
+    AUX1: 'AUX',
+    CD: 'CD',
+    PHONO: 'Phono',
+  };
+  const used: Record<string, string> = Object.fromEntries(
+    [...Object.keys(names), 'TUNER', 'NET'].map((c) => [c, 'USE']),
+  );
+  const clients = new Set<Socket>();
+  /** Every command received, for assertions. */
+  const log: string[] = [];
+  let silent = false;
+  let split = false;
+  let httpSilent = false;
+  /** True while the receiver is off the network (standby with Network Control "Off In Standby"). */
+  let gone = false;
+  const httpLog: string[] = [];
+  /** Keeps split writes in order. */
+  let tail = Promise.resolve();
+
+  const write = (socket: Socket, line: string) => {
+    if (silent) return;
+    const data = `${line}\r`;
+    if (!split) return void socket.write(data);
+    tail = tail.then(
+      () =>
+        new Promise((done) => {
+          socket.write(data.slice(0, 2));
+          setTimeout(() => {
+            socket.write(data.slice(2));
+            done();
+          }, 1);
+        }),
+    );
+  };
+  const push = (...lines: string[]) => clients.forEach((c) => lines.forEach((l) => write(c, l)));
+
+  const volumeLine = () => `MV${formatVolume(state.volume)}`;
+  function enterStandby() {
+    if (state.networkControl !== '2') return;
+    // Observed: the receiver says it is in standby, then drops off the network.
+    setTimeout(() => {
+      if (state.power) return;
+      gone = true;
+      clients.forEach((c) => c.destroy());
+    }, 100);
+  }
+  const powerLine = () => (state.power ? 'PWON' : 'PWSTANDBY');
+  const zoneLine = () => (state.zone ? 'ZMON' : 'ZMOFF');
+
+  const queries: Record<string, () => string[]> = {
+    'PW?': () => [powerLine()],
+    'ZM?': () => [zoneLine()],
+    'MV?': () => [volumeLine(), 'MVMAX 98'],
+    'MU?': () => [state.muted ? 'MUON' : 'MUOFF'],
+    'SI?': () => [`SI${state.source}`, 'SVOFF'],
+    'MS?': () => [`MS${state.soundMode}`, 'PSDRC OFF', 'PSLFE 00', 'PSBAS 50', 'PSTRE 50'],
+    'NSFRN ?': () => ['NSFRN Marantz NR1200'],
+    'SSFUN ?': () => [...Object.entries(names).map(([c, n]) => `SSFUN${c} ${n.padEnd(16)}`), 'SSFUN END'],
+    'SSSOD ?': () => [...Object.entries(used).map(([c, u]) => `SSSOD${c} ${u}`), 'SSSOD END'],
+  };
+
+  function handle(command: string) {
+    log.push(command);
+    const query = queries[command];
+    // Observed: replies go to every connection, not only the one that asked.
+    if (query) return push(...query());
+    if (command === 'ZMON') {
+      state.power = state.zone = true;
+      return push(powerLine(), zoneLine());
+    }
+    if (command === 'ZMOFF') {
+      state.zone = false;
+      state.power = false;
+      push(zoneLine(), powerLine());
+      return enterStandby();
+    }
+    if (!state.power) return;
+    if (command === 'MVUP' || command === 'MVDOWN') {
+      state.volume = Math.min(98, Math.max(0, state.volume + (command === 'MVUP' ? 0.5 : -0.5)));
+      return push(volumeLine());
+    }
+    if (command === 'MUON' || command === 'MUOFF') {
+      state.muted = command === 'MUON';
+      return push(command);
+    }
+    if (command.startsWith('SI') && used[command.slice(2)]) {
+      state.source = command.slice(2);
+      return push(command);
+    }
+    if (['MSSTEREO', 'MSDIRECT', 'MSPURE DIRECT'].includes(command)) {
+      state.soundMode = command.slice(2);
+      return push(command);
+    }
+  }
+
+  const telnet = createTcpServer((socket) => {
+    if (gone) return void socket.destroy();
+    clients.add(socket);
+    socket.setEncoding('utf8');
+    let buffer = '';
+    socket.on('data', (d) => {
+      const parts = (buffer + String(d)).split('\r');
+      buffer = parts.pop() ?? '';
+      parts.forEach(handle);
+    });
+    socket.on('error', () => {});
+    socket.on('close', () => clients.delete(socket));
+  });
+
+  const http = createHttpServer((req, res) => {
+    if (silent || httpSilent) return;
+    if (gone) return void req.socket.destroy();
+    httpLog.push(req.url ?? '');
+    if (req.url === GET_NETWORK_CONTROL || req.url === SET_ALWAYS_ON) {
+      const write = req.url === SET_ALWAYS_ON;
+      if (write && state.setupLocked) return void res.writeHead(423).end();
+      if (write) state.networkControl = '1';
+      const body = write ? '' : `<?xml version="1.0"?><NetworkControl><Control>${state.networkControl}</Control></NetworkControl>`;
+      return void res.writeHead(200, { 'content-type': 'text/xml' }).end(body);
+    }
+    if (req.url !== '/goform/Deviceinfo.xml') {
+      res.writeHead(404).end();
+      return;
+    }
+    res.writeHead(200, { 'content-type': 'text/xml' }).end(fixture.replace('000000000001', state.mac));
+  });
+
+  const listen = (server: typeof telnet | typeof http, port: number) =>
+    new Promise<number>((resolve, reject) => {
+      server.once('error', reject);
+      server.listen(port, '127.0.0.1', () => resolve((server.address() as AddressInfo).port));
+    });
+  const telnetPort = await listen(telnet, options.telnetPort ?? 0);
+  const httpPort = await listen(http, options.httpPort ?? 0);
+
+  return {
+    host: '127.0.0.1',
+    telnetPort,
+    httpPort,
+    state,
+    log,
+    httpLog,
+    clientCount: () => clients.size,
+    /** Change made with the physical remote. */
+    remoteVolume(v: number) {
+      state.volume = v;
+      push(volumeLine());
+    },
+    remoteStandby() {
+      state.power = state.zone = false;
+      push(zoneLine(), powerLine());
+      enterStandby();
+    },
+    /** Switched on at the receiver itself. */
+    remoteWake() {
+      gone = false;
+      state.power = state.zone = true;
+      push(powerLine(), zoneLine());
+    },
+    dropClients: () => clients.forEach((c) => c.destroy()),
+    setSilent: (v: boolean) => void (silent = v),
+    setHttpSilent: (v: boolean) => void (httpSilent = v),
+    setSplitWrites: (v: boolean) => void (split = v),
+    garbage: () => clients.forEach((c) => c.write('\u0000ÿ<<nonsense>>\rMVabc\r' + 'x'.repeat(9000))),
+    async close() {
+      clients.forEach((c) => c.destroy());
+      http.closeAllConnections();
+      await Promise.all([new Promise((r) => telnet.close(r)), new Promise((r) => http.close(r))]);
+    },
+  };
+}
+
+export type Simulator = Awaited<ReturnType<typeof startSimulator>>;

@@ -1,0 +1,328 @@
+import type { BrowseError, Transport } from '../transport/types';
+import { connect, DEFAULT_TIMING, type Connection, type LinkStatus, type Timing } from './connection';
+import { DEFAULT_HTTP_PORT, DEFAULT_TELNET_PORT, discover, verify, type Device, type DiscoveryOptions } from './discovery';
+import { readNetworkControl, setAlwaysOn, type NetworkControl, type SetupResult } from './setup';
+import { emptyState, inputs, isStandby, reduce, type AmpState, type Input } from './state';
+import { createVolumeGuard, DEFAULT_CEILING, type StepResult } from './volume';
+
+export interface Storage {
+  get(key: string): string | null;
+  set(key: string, value: string): void;
+}
+
+export interface Snapshot {
+  /** "searching" until a receiver is known. */
+  link: 'searching' | LinkStatus;
+  device: Device | null;
+  devices: Device[];
+  amp: AmpState;
+  inputs: Input[];
+  ceiling: number;
+  browseError: BrowseError | null;
+  /** Null until read. Kept while disconnected, to explain why a receiver in standby is gone. */
+  networkControl: NetworkControl | null;
+}
+
+const STORAGE_DEVICE = 'device';
+const STORAGE_CEILING = 'ceiling';
+
+function loadDevice(storage: Storage): Device | null {
+  try {
+    const d = JSON.parse(storage.get(STORAGE_DEVICE) ?? 'null') as Partial<Device> | null;
+    if (!d || typeof d.mac !== 'string' || typeof d.host !== 'string' || typeof d.model !== 'string') return null;
+    return {
+      mac: d.mac,
+      host: d.host,
+      model: d.model,
+      name: d.name ?? `Marantz ${d.model}`,
+      zones: d.zones ?? 1,
+      capabilityInputs: Array.isArray(d.capabilityInputs) ? d.capabilityInputs : [],
+      httpPort: d.httpPort ?? DEFAULT_HTTP_PORT,
+      telnetPort: d.telnetPort ?? DEFAULT_TELNET_PORT,
+      ...(typeof d.setupPort === 'number' && { setupPort: d.setupPort }),
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function createController(
+  transport: Transport,
+  storage: Storage,
+  options: DiscoveryOptions & { timing?: Timing } = {},
+) {
+  const timing = options.timing ?? DEFAULT_TIMING;
+  const guard = createVolumeGuard();
+  const listeners = new Set<() => void>();
+  const found = new Map<string, Device>();
+
+  let device = loadDevice(storage);
+  let connection: Connection | null = null;
+  let discovery: ReturnType<typeof discover> | null = null;
+  /** True while the list of receivers is on screen. */
+  let choosing = false;
+  let running = false;
+  /** Invalidates verifications started before the target changed. */
+  let epoch = 0;
+  /** Order of settings reads and changes: an answer older than the one already applied is dropped. */
+  let settingsIssued = 0;
+  let settingsApplied = 0;
+  /** Changes whenever the connection does, so that a delayed command is not sent into a later one. */
+  let session = 0;
+  /** Whether the current receiver has answered since it was chosen. */
+  let hadLink = false;
+
+  const storedCeiling = Number(storage.get(STORAGE_CEILING));
+  let snapshot: Snapshot = {
+    link: 'searching',
+    device,
+    devices: [],
+    amp: emptyState(),
+    inputs: [],
+    ceiling: storedCeiling >= 30 && storedCeiling <= 98 ? storedCeiling : DEFAULT_CEILING,
+    browseError: null,
+    networkControl: null,
+  };
+
+  function update(patch: Partial<Snapshot>) {
+    snapshot = { ...snapshot, ...patch };
+    snapshot.inputs = inputs(snapshot.amp, snapshot.device?.capabilityInputs ?? []);
+    listeners.forEach((l) => l());
+  }
+
+  function disconnect() {
+    epoch++;
+    session++;
+    connection?.close();
+    connection = null;
+    guard.reset();
+  }
+
+  /** False if the receiver could not be asked or gave no usable answer. */
+  async function refreshSettings(): Promise<boolean> {
+    const target = device;
+    if (!target || snapshot.link !== 'connected') return false;
+    const mine = epoch;
+    const seq = ++settingsIssued;
+    const value = await readNetworkControl(transport, target);
+    if (mine !== epoch || !value) return false;
+    if (seq < settingsApplied) return true;
+    settingsApplied = seq;
+    update({ networkControl: value });
+    return true;
+  }
+
+  /**
+   * The receiver's identity is verified before every connection attempt, so that another one that
+   * took over a stored address is never controlled by mistake.
+   */
+  function link() {
+    if (!running || !device) return;
+    disconnect();
+    const mine = epoch;
+    const target = device;
+    update({ link: hadLink ? 'reconnecting' : 'connecting', device: target });
+    /** Another receiver answers at our address: keep checking, but never connect to it. */
+    let stranger = false;
+    connection = connect(
+      transport,
+      target.host,
+      target.telnetPort,
+      {
+        async authorize() {
+          const checked = await verify(transport, target, options);
+          if (mine !== epoch || !checked) return false;
+          stranger = checked.mac !== target.mac;
+          return !stranger;
+        },
+        status(status) {
+          if (mine !== epoch) return;
+          session++;
+          if (status === 'connected') {
+            hadLink = true;
+            // It may never be announced or swept, and still belongs in the list.
+            found.set(device!.mac, device!);
+            update({ link: status, devices: [...found.values()] });
+            void refreshSettings();
+          } else {
+            // A stale level must never be used for a ceiling check after reconnecting.
+            guard.reset();
+            update({ link: stranger ? 'searching' : hadLink ? 'reconnecting' : 'connecting', amp: { ...snapshot.amp, volume: null, muted: null } });
+          }
+        },
+        event(event) {
+          if (mine !== epoch) return;
+          if (event.type === 'volume') guard.confirm(event.value);
+          update({ amp: reduce(snapshot.amp, event) });
+        },
+      },
+      timing,
+    );
+  }
+
+  function remember(next: Device) {
+    device = next;
+    storage.set(STORAGE_DEVICE, JSON.stringify(next));
+  }
+
+  function choose(next: Device) {
+    const changed = next.mac !== device?.mac;
+    const same = !changed && next.host === device?.host && next.telnetPort === device.telnetPort;
+    remember(next);
+    if (same && snapshot.link === 'connected') return;
+    if (changed) hadLink = false;
+    if (changed) update({ amp: emptyState(), link: 'searching', device: next, networkControl: null });
+    link();
+  }
+
+  function chooseTheOnlyOne() {
+    if (running && !device && found.size === 1) choose([...found.values()][0]!);
+  }
+
+  function onDevice(answer: Device, via: 'bonjour' | 'sweep') {
+    // The sweep learns no names: keep the one the receiver was announced with.
+    const before = found.get(answer.mac) ?? (device?.mac === answer.mac ? device : undefined);
+    const d = via === 'sweep' && before ? { ...answer, name: before.name, setupPort: before.setupPort } : answer;
+    found.set(d.mac, d);
+    update({ devices: [...found.values()], browseError: null });
+    if (!device) {
+      // Give a second receiver a moment to answer before choosing automatically. A sweep takes much
+      // longer than that to reach every address, so its finds are only chosen once it has finished.
+      if (via === 'bonjour') setTimeout(chooseTheOnlyOne, 800);
+    } else if (d.mac === device.mac) {
+      const moved = d.host !== device.host || d.telnetPort !== device.telnetPort;
+      // A working link is left alone, even if the receiver also answers on a second address.
+      if (moved && snapshot.link === 'connected') return;
+      remember(d);
+      if (moved || !connection) link();
+      else update({ device: d });
+    }
+  }
+
+  function start() {
+    if (running) return;
+    running = true;
+    discovery = discover(
+      transport,
+      {
+        device: onDevice,
+        error: (browseError) => update({ browseError }),
+        sweepDone: chooseTheOnlyOne,
+        needsSweep: () => snapshot.link !== 'connected' || choosing,
+      },
+      options,
+    );
+    link();
+  }
+
+  /** Call when the app goes to the background or loses the network. */
+  function stop() {
+    running = false;
+    hadLink = false;
+    // Kept so that a receiver that left the network in standby is still explained on return.
+    const leftInStandby = snapshot.networkControl === 'off-in-standby' && snapshot.amp.power === false;
+    const { power, mainZone, sourceNames, sourceUsed } = snapshot.amp;
+    discovery?.stop();
+    discovery = null;
+    disconnect();
+    found.clear();
+    update({ link: 'searching', devices: [], browseError: null, amp: { ...emptyState(), sourceNames, sourceUsed, ...(leftInStandby && { power, mainZone }) } });
+  }
+
+  const command = (c: string) => snapshot.link === 'connected' && !!connection?.send(c);
+  /** Settings are only changed while the main zone is on. */
+  const control = (c: string) => !isStandby(snapshot.amp) && command(c);
+
+  return {
+    start,
+    stop,
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
+    getSnapshot: () => snapshot,
+
+    stepVolume(direction: 1 | -1, repeat = false): StepResult {
+      if (snapshot.link !== 'connected' || isStandby(snapshot.amp)) return 'unavailable';
+      const result = guard.request({
+        direction,
+        repeat,
+        confirmed: snapshot.amp.volume,
+        max: snapshot.amp.volumeMax,
+        ceiling: snapshot.ceiling,
+      });
+      if (result === 'send') command(direction === 1 ? 'MVUP' : 'MVDOWN');
+      if (result === 'stale') command('MV?');
+      return result;
+    },
+    releaseVolume: () => guard.release(),
+    toggleMute: () => snapshot.amp.muted !== null && control(snapshot.amp.muted ? 'MUOFF' : 'MUON'),
+    setPower: (on: boolean) => command(on ? 'ZMON' : 'ZMOFF'),
+    setSource: (code: string) => snapshot.inputs.some((i) => i.code === code) && control(`SI${code}`),
+    setSoundMode: (code: string) => /^[A-Z ]{1,20}$/.test(code) && control(`MS${code}`),
+    selectDevice: choose,
+    refreshSettings,
+
+    /** While the list is shown, the network is searched for other receivers too. */
+    setChoosing(value: boolean) {
+      choosing = value;
+      if (value) discovery?.sweepNow();
+    },
+
+    /**
+     * Turns the main zone off, unless that might put the receiver out of the app's reach: then 'ask',
+     * or 'ask-unknown' if the receiver's setting could not be read just now.
+     * 'dropped' if the connection or the receiver changed while it was being read.
+     */
+    async turnOff(): Promise<'sent' | 'ask' | 'ask-unknown' | 'dropped'> {
+      if (snapshot.link !== 'connected' || isStandby(snapshot.amp)) return 'dropped';
+      const mine = session;
+      // Read every time: it can be changed in the receiver's own menu.
+      const read = await refreshSettings();
+      if (mine !== session || isStandby(snapshot.amp)) return 'dropped';
+      if (snapshot.networkControl === 'off-in-standby') return 'ask';
+      // An older answer is not trusted for this: the setting may have been changed since.
+      if (!read) return 'ask-unknown';
+      return command('ZMOFF') ? 'sent' : 'dropped';
+    },
+
+    /** Answers whether the connection is still the one that exists now. */
+    sameConnection() {
+      const mine = session;
+      return () => mine === session;
+    },
+
+    /** Sets Network Control to "Always On" on the receiver, so that it can be woken from standby. */
+    async keepReachable(): Promise<SetupResult | 'unreachable'> {
+      const target = device;
+      if (!target || snapshot.link !== 'connected') return 'unreachable';
+      // Never write to a different receiver that took over the address.
+      const checked = await verify(transport, target, options);
+      if (checked?.mac !== target.mac || device?.mac !== target.mac) return 'unreachable';
+      const result = await setAlwaysOn(transport, target);
+      if (result === 'ok' && device?.mac === target.mac) {
+        settingsApplied = ++settingsIssued;
+        update({ networkControl: 'always-on' });
+      }
+      return result;
+    },
+
+    setCeiling(value: number) {
+      const ceiling = Math.min(98, Math.max(30, Math.round(value)));
+      storage.set(STORAGE_CEILING, String(ceiling));
+      update({ ceiling });
+    },
+
+    /** Manual entry. Returns false if no receiver answers at that address. */
+    async addByAddress(host: string): Promise<boolean> {
+      const d = await verify(transport, { host: host.trim() }, options);
+      if (!d) return false;
+      found.set(d.mac, d);
+      update({ devices: [...found.values()] });
+      choose(d);
+      return true;
+    },
+  };
+}
+
+export type Controller = ReturnType<typeof createController>;
