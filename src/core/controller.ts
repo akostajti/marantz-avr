@@ -179,7 +179,10 @@ export function createController(
     if (running && !device && found.size === 1) choose([...found.values()][0]!);
   }
 
-  function onDevice(d: Device, via: 'bonjour' | 'sweep') {
+  function onDevice(answer: Device, via: 'bonjour' | 'sweep') {
+    // The sweep learns no names: keep the one the receiver was announced with.
+    const before = found.get(answer.mac) ?? (device?.mac === answer.mac ? device : undefined);
+    const d = via === 'sweep' && before ? { ...answer, name: before.name, setupPort: before.setupPort } : answer;
     found.set(d.mac, d);
     update({ devices: [...found.values()], browseError: null });
     if (!device) {

@@ -27,6 +27,9 @@ Not covered: power-cycle at the mains (the owner switched to standby instead), t
 - `npm audit` reports `tar` inside `@capacitor/cli` (build tool only, not shipped); `npm audit fix` did not change it.
 - No volume change is shown until the receiver confirms it.
 - Minor review findings left open:
+  - a swipe that starts on a volume key and scrolls the page still sends one step;
+  - with Zone 2 on, Turn off still asks although the receiver would stay on the network;
+  - with two receivers where only one answers Bonjour, that one is chosen without asking;
   - the source list can show only Bluetooth for a moment after connecting;
   - after raising the volume limit to 98, the 5-step buttons skip 60;
   - "Not turned off. Try again." can be hidden by the reconnecting status;

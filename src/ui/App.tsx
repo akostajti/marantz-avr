@@ -162,6 +162,14 @@ export function App({ controller }: { controller: Controller }) {
                 Choose one
               </button>
             </>
+          ) : devices.length === 1 ? (
+            // Still searching for a second one, which can take a while: no need to wait for it.
+            <>
+              <h1>Receiver found</h1>
+              <button type="button" className="primary" onClick={() => controller.selectDevice(devices[0]!)}>
+                Connect to {devices[0]!.name}
+              </button>
+            </>
           ) : stuck ? (
             <>
               <h1>No Marantz found yet</h1>

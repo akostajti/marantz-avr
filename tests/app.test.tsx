@@ -176,3 +176,20 @@ describe('a receiver that left the network in standby', () => {
     expect(screen.queryByRole('heading', { name: 'Off, and out of reach' })).toBeNull();
   });
 });
+
+describe('first launch', () => {
+  it('offers a receiver already found without waiting for the search to finish', () => {
+    const selectDevice = vi.fn();
+    const state: Snapshot = { ...snapshot, link: 'searching', device: null, devices: [snapshot.device!] };
+    const controller = {
+      start() {},
+      stop() {},
+      subscribe: () => () => {},
+      getSnapshot: () => state,
+      selectDevice,
+    } as unknown as Controller;
+    render(<App controller={controller} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Connect to Amp' }));
+    expect(selectDevice).toHaveBeenCalledWith(snapshot.device);
+  });
+});

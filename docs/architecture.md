@@ -15,7 +15,7 @@ The core only knows `Transport` (`browse`, `connectTcp`, `httpGet`, `localSubnet
 In parallel:
 1. The saved receiver is verified and connected to straight away.
 2. Bonjour browse of `_airplay._tcp`, `_http._tcp`, `_raop._tcp`, `_spotify-connect._tcp`.
-3. While not connected, a sweep of the local /24 on port 8080: first after 4 s, then every 20 s.
+3. While not connected, or while the receiver list is open, a sweep of the local /24 on port 8080: first after 4 s (at once when the list is opened), then every 20 s. A receiver found only by the sweep is chosen automatically once a pass has finished; until then the screen offers it.
 4. Manual IP.
 
 Every candidate must return a valid `Deviceinfo.xml`. **Identity is that file's `MacAddress`.** Never compare it with a MAC from Bonjour or HEOS: those report another interface.

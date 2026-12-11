@@ -83,11 +83,20 @@ export function discover(
   );
 
   let sweeping = false;
+  /** A sweep was asked for while one was running, which may be on its way out. */
+  let again = false;
   async function sweep() {
-    if (sweeping || stopped) return;
+    if (stopped) return;
+    if (sweeping) {
+      again = true;
+      return;
+    }
     sweeping = true;
     try {
-      await pass();
+      do {
+        again = false;
+        await pass();
+      } while (again && !stopped && on.needsSweep());
     } finally {
       sweeping = false;
     }
@@ -97,17 +106,22 @@ export function discover(
     const subnet = await transport.localSubnet().catch(() => null);
     if (!subnet) return;
     let next = 1;
+    /** Once no longer needed, the whole pass ends: a few leftover workers would take minutes. */
+    let abandoned = false;
     const worker = async () => {
-      while (!stopped && on.needsSweep() && next < 255) await check({ host: `${subnet}.${next++}` }, 'sweep');
+      while (!stopped && !abandoned && next < 255) {
+        if (on.needsSweep()) await check({ host: `${subnet}.${next++}` }, 'sweep');
+        else abandoned = true;
+      }
     };
     await Promise.all(Array.from({ length: sweepConcurrency }, worker));
-    if (!stopped) on.sweepDone();
+    if (!stopped && !abandoned) on.sweepDone();
   }
 
   let timer: ReturnType<typeof setTimeout>;
   const schedule = (delay: number) => {
     timer = setTimeout(async () => {
-      if (on.needsSweep()) await sweep();
+      if (!sweeping && on.needsSweep()) await sweep();
       if (!stopped) schedule(sweepEveryMs);
     }, delay);
   };

@@ -60,4 +60,20 @@ describe('receivers found by sweeping the network', () => {
     expect(controller.getSnapshot().devices).toHaveLength(2);
     expect(controller.getSnapshot().device?.host).toBe('192.168.1.20');
   });
+
+  it('are searched for again when the list is reopened while the last pass is winding down', async () => {
+    const receivers: Parameters<typeof start>[0] = { '192.168.1.20': { mac: '000000000001', after: 0 } };
+    start(receivers);
+    await wait(300);
+    // A slow address keeps one worker of this pass busy after the list is closed again.
+    receivers['192.168.1.1'] = { mac: '000000000003', after: 400 };
+    controller.setChoosing(true);
+    await wait(20);
+    controller.setChoosing(false);
+    await wait(20);
+    receivers['192.168.1.30'] = { mac: '000000000002', after: 0 };
+    controller.setChoosing(true);
+    await wait(1000);
+    expect(controller.getSnapshot().devices.map((d) => d.mac)).toContain('000000000002');
+  });
 });
