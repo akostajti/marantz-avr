@@ -1,0 +1,119 @@
+:root {
+  --bg: #14110f;
+  --surface: #1e1a17;
+  --line: #3a322c;
+  --text: #ede6dc;
+  --dim: #a89e92;
+  --amber: #d9a35b;
+  --red: #e0735f;
+  color-scheme: dark;
+  font-family: 'Space Grotesk', system-ui, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+}
+
+/* iOS only applies the user's text size to rem units through this font. */
+@supports (-webkit-touch-callout: none) {
+  :root { font: -apple-system-body; font-family: 'Space Grotesk', system-ui, sans-serif; }
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; }
+
+main {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  max-width: 30rem;
+  margin: 0 auto;
+  padding: max(1rem, env(safe-area-inset-top)) 16px max(1.25rem, env(safe-area-inset-bottom));
+}
+
+button, input { font: inherit; color: inherit; }
+
+button {
+  min-height: 44px;
+  min-width: 44px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+button:active:not(:disabled) { background: #2c2520; }
+:focus-visible { outline: 3px solid var(--amber); outline-offset: 2px; }
+
+.top { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; border-bottom: 1px solid var(--line); padding-bottom: 0.75rem; }
+.device { background: none; border: 0; padding: 0; text-align: left; display: grid; gap: 0.2rem; min-width: 0; }
+.device strong { font-size: 1.05rem; overflow-wrap: anywhere; }
+.status { font-size: 0.85rem; color: var(--dim); display: flex; align-items: center; gap: 0.4rem; }
+.status i { width: 8px; height: 8px; border-radius: 50%; background: var(--amber); }
+.status.ok i { background: #8fb573; }
+.status.busy { color: var(--amber); }
+.status.idle i { background: var(--dim); }
+.power { padding: 0 0.9rem; font-size: 0.85rem; color: var(--red); background: none; }
+
+.readout { flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; padding: 1rem 0; }
+.volume { font-family: 'IBM Plex Mono', ui-monospace, monospace; font-weight: 300; font-size: clamp(3rem, 24vw, 7rem); max-width: 100%; line-height: 1.1; color: var(--amber); font-variant-numeric: tabular-nums; padding: 0 0.5rem; border-radius: 10px; }
+.volume.muted { color: var(--dim); }
+.note { min-height: 1.5em; margin: 0.25rem 0; color: var(--amber); font-size: 0.95rem; }
+.mute-label { color: var(--red); text-transform: uppercase; letter-spacing: 0.15em; }
+.now { margin: 0; color: var(--dim); font-size: 1.1rem; min-height: 1.4em; }
+
+.controls { border: 0; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; min-width: 0; }
+.controls:disabled { opacity: 0.4; }
+.volume-keys { display: grid; grid-template-columns: 1fr auto 1fr; gap: 12px; }
+.key { height: clamp(4rem, 12vh, 5.5rem); font-size: clamp(1.6rem, 8vw, 2.4rem); font-weight: 400; }
+.mute { min-width: min(5.5em, 30vw); padding-inline: 8px; }
+.controls:disabled button { opacity: 1; }
+.mute[aria-pressed='true'] { border-color: var(--red); color: var(--red); }
+.selectors { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr)); gap: 12px; }
+.selectors button { min-height: 4rem; padding: 0.6rem 0.9rem; text-align: left; font-size: 1.05rem; overflow-wrap: anywhere; }
+small { display: block; font-size: 0.8rem; color: var(--dim); }
+
+.message { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 1rem; }
+.message h1 { font-size: 1.6rem; margin: 0; }
+.message p { color: var(--dim); margin: 0; }
+.primary { background: var(--amber); border-color: var(--amber); color: var(--bg); font-weight: 700; padding: 0.9rem; }
+.primary:active:not(:disabled) { background: #c08c47; }
+.standby { justify-content: flex-end; text-align: center; }
+.standby p { margin-block: auto; }
+.turn-on { min-height: 5.5rem; font-size: 1.3rem; }
+.checklist { color: var(--dim); text-align: left; padding-left: 1.2rem; line-height: 1.7; margin: 0; }
+.pulse { height: 2px; background: var(--amber); animation: pulse 1.6s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: 0.15; } }
+
+.sheet { width: 100%; max-width: 30rem; max-height: 80dvh; margin: auto auto 0; padding: 0; background: var(--surface); color: var(--text); border: 0; border-top: 1px solid var(--line); border-radius: 18px 18px 0 0; animation: rise 150ms ease-out; }
+.sheet::backdrop { background: rgb(0 0 0 / 0.6); }
+.sheet-body { padding: 0.75rem 1.25rem max(1.25rem, env(safe-area-inset-bottom)); }
+.sheet header { display: flex; justify-content: space-between; align-items: center; }
+.sheet h2 { font-size: 1.1rem; margin: 0; }
+.text-button { background: none; border: 0; color: var(--amber); }
+@keyframes rise { from { transform: translateY(2rem); opacity: 0; } }
+
+.options { list-style: none; margin: 0.5rem 0; padding: 0; }
+.options button { width: 100%; min-height: 3.25rem; display: flex; justify-content: space-between; align-items: center; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; text-align: left; padding: 0.5rem 0; }
+.options button[aria-pressed='true'] { color: var(--amber); font-weight: 700; }
+
+form { margin-top: 1rem; }
+label { display: block; margin-bottom: 0.4rem; font-size: 0.9rem; color: var(--dim); }
+.row { display: flex; gap: 0.5rem; }
+input { flex: 1; min-width: 0; min-height: 44px; padding: 0 0.75rem; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; }
+.outline { padding: 0 1rem; }
+button:disabled { opacity: 0.5; cursor: default; }
+.hint { color: var(--dim); font-size: 0.9rem; min-height: 1.2em; margin: 0.5rem 0; }
+.wide { width: 100%; min-height: 3rem; }
+.hint:empty { min-height: 0; margin: 0; }
+.setting + .setting { margin-top: 1rem; }
+.setting { display: flex; align-items: center; gap: 0.75rem; }
+.setting > span { flex: 1; }
+.setting output { font-family: 'IBM Plex Mono', monospace; min-width: 2ch; text-align: center; }
+
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+@media (prefers-reduced-motion: reduce) {
+  .sheet, .pulse { animation: none; }
+}

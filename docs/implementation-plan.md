@@ -1,0 +1,60 @@
+# Implementation plan
+
+| Phase | Content | Exit criteria | Status |
+|---|---|---|---|
+| 1 Core | scaffold, fake receiver, protocol, state, discovery, reconnect | tests pass | built |
+| 2 UI | screen and states, devbridge | browser run, UI review | built |
+| Amp test | check the assumptions in `protocol-notes.md` | checklist below | done 2026-12-11 |
+| Network Control (added after the test) | read the setting, warn, set Always On | tests, review | built |
+| 3 iOS | Swift plugin, device build | acceptance table in `requirements.md` | not started |
+| 4 Zones | Zone 2, speaker A/B | | |
+| 5 Audio | tone, balance, subwoofer, Smart Select, sleep timer | | |
+| 6 Setup | settings the receiver reports | | |
+| 7 Media | HEOS now-playing and transport | | |
+| 8 Android | Kotlin plugin | | |
+
+Release 1 = phases 1–3. One PR per phase, `/code-review medium` on each.
+
+## Amp test (2026-12-11)
+Done on the NR1200; results in `protocol-notes.md`. Starting state restored afterwards. Network Control was changed to Always On at the owner's request.
+
+Not covered: power-cycle at the mains (the owner switched to standby instead), the official app alongside (it did not connect), and a new IP address.
+
+## Known gaps
+- Not tried: real touch, VoiceOver, Safari/WKWebView, iOS text sizing.
+- The devbridge does not get the receiver's Bonjour answer; first discovery then relies on the address sweep and took over 16 s (target 5 s). Check Bonjour with the iOS transport first; if it also fails, the sweep must get faster.
+- The new settings request over HTTPS has not run through the app against the real receiver.
+- `npm audit` reports `tar` inside `@capacitor/cli` (build tool only, not shipped); `npm audit fix` did not change it.
+- No volume change is shown until the receiver confirms it.
+- Minor review findings left open:
+  - a receiver without the settings page would ask "could not check" on every Turn off;
+  - turn-off timing needed several review rounds; the last change to it (send without asking only on a fresh "Always On") is covered by tests, not reviewed;
+  - the receiver's setting is still changed if "Turn off?" is closed while "Changing…" is shown;
+  - a closed sheet can drop keyboard focus if its opener is gone or disabled;
+  - a limit hint can outlive a disconnect, and says "Tap +" to keyboard users too;
+  - Cmd/Ctrl/Alt + arrow on the volume reading changes the volume;
+  - the status can stay "Searching…" after a different device at the saved address goes offline;
+  - the first-reply timer assumes no data arrives before the connect call returns (check in the phase 3 transport), and has no test.
+
+## Before phase 3 (owner)
+- Free at least 50 GB (estimate; 17 GB free on 2026-12-11).
+- Update macOS 15.1 to the latest Sequoia. The Mac (MacBookPro15,1) is believed unable to run macOS 26.
+- Install Xcode 26.3 (reported as the last 26.x for Sequoia; secondary source).
+- Enable Developer Mode on the iPhone and hold iOS 27.
+
+If Xcode 26 cannot install or reach the iPhone: build on another Mac, or do Android first.
+
+## Phase 3 tasks
+1. Spike on the iPhone: Bonjour browse and one TCP connection.
+2. `Info.plist`: `NSLocalNetworkUsageDescription`; `NSBonjourServices` listing exactly the four browsed types (a missing one fails silently). Confirm cleartext HTTP to port 8080 is allowed.
+3. `plugins/marantz-net` implementing `Transport` (including the self-signed exception for port 10443); report a denied permission as `permission-denied`; local subnet for the sweep.
+4. Replace the devbridge transport in `src/main.tsx`; Capacitor Preferences instead of `localStorage`; haptics.
+5. Keep Capacitor on 8.x (9 needs Xcode 27).
+
+## Risks
+| Risk | Response |
+|---|---|
+| Standby makes the receiver unreachable | show the checklist; document the setting |
+| Pushes do not arrive | poll `MV?`/`PW?` on a short interval |
+| Free-account install expires weekly | accept, or buy the developer account |
+| Toolchain cannot reach the iPhone | fallback above |

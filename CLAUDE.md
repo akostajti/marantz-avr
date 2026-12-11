@@ -2,12 +2,14 @@
 
 ## 1. Source of Truth
 
-A one page webapp that can remote control Marantz wifi enabled amplifiers. Similar to the Marantz AVR ios app. Requirements:
-* discover marantz devices on the current wifi network
-* user must be able to increase/decrease volume, select source and do anything that is doable by the Marantz AVR app
-* stability is king: must always discover devices without continous need of refreshing/retrying
-* might become an android and ios app later, so use a stack that is easily portable
-* for ui design consuult the ui-ux-designer subagent
+A remote-control app for Marantz network receivers (reference device: NR1200), similar to the Marantz AVR Remote app. iOS first (Capacitor + React + TypeScript), Android later. The UI is a single screen with bottom sheets.
+* discover Marantz receivers on the current Wi-Fi automatically; remember the last one; manual IP as a fallback
+* first release: main-zone power, volume, mute, source (renamed names, unused hidden), sound mode; state follows changes made elsewhere
+* later: Zone 2 and speaker A/B, tone/balance/subwoofer, Smart Select, setup settings, basic now-playing, Android
+* stability is king: no refresh or retry buttons; reconnects by itself; commands are never queued while disconnected
+* volume safety: step control only, soft ceiling (default 60), never an unrequested jump
+* LAN only; no accounts, cloud or analytics
+* details: `docs/requirements.md`, `docs/architecture.md`; for UI design consult the ui-ux-designer subagent
 
 ## 4. Workflow
 
@@ -26,6 +28,9 @@ A one page webapp that can remote control Marantz wifi enabled amplifiers. Simil
 * **Fresh context per issue:** start each new issue in a fresh context (a new session or a subagent); do not carry the previous issue's files, assumptions or half-finished work into it. Stage files by name: a file edited for an issue can hold earlier uncommitted work of the user (a half-committed change once broke master).
 * **Parallel agents get their own git worktree** (`isolation: "worktree"`, a `node_modules` symlink): they commit on a branch and never push; the parent opens the PR, reviews and merges one at a time, resolving the shared files (`common.json`, `architecture.md` section numbers) at merge.
 * **Briefing parallel issue agents:** tell each to consult the `product-manager` subagent, the advisor and `ui-ux-designer` before bringing the user questions, to use unique scratchpad file names (one overwrote another's PR text), and to run `/code-review` and `/security-review` on a checkout that holds the branch: the skills read the session checkout, and on `master` they see an empty diff and review nothing.
+* **A fake proves nothing about the device:** behaviour it was built to assume stays unverified until tried on the real one. Check assumptions there early.
+* **Delayed or confirmed commands** are sent only on positive confirmation (state the one rule that allows sending). If reviews keep finding timing bugs, simplify the rule instead of patching.
+* **Test mocks must change state as the real code does:** a mocked controller that never updates its snapshot hides broken UI flows. Run changed flows in the browser too.
 
 ## 7. Session End
 

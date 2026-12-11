@@ -1,0 +1,33 @@
+# Protocol notes
+
+## Observed on an NR1200, 2026-12-11 (status queries only)
+- Bonjour: `_airplay`, `_raop`, `_spotify-connect`, `_http`. No SSDP reply, no `_heos-audio`.
+- Open ports: 23 (telnet), 80, 1255 (HEOS), 8080, 10443, 60006.
+- `http://<ip>:8080/goform/Deviceinfo.xml` and `formMainZone_MainZoneXmlStatusLite.xml` work; port 80 answers 403.
+- Telnet replies, CR-terminated: `PW? ZM? MV? MU? SI? MS? Z2? NSFRN ? SSFUN ? SSSOD ?`. `MV?` also sends `MVMAX 98`; `SI?` also sends `SVOFF`.
+- A second telnet connection was accepted.
+- The capability XML does **not** list sound modes (its `SoundModeList` belongs to All Zone Stereo).
+
+
+## Observed in the amp test, 2026-12-11
+- `MVUP`/`MVDOWN` step 0.5; half steps read as `MV115`. `MUON`/`MUOFF` work and mute holds across source changes.
+- `SI<code>` works for BD, SAT/CBL, MPLAY, GAME, AUX1, CD, PHONO, TUNER, NET and TV.
+- `SIBT` is accepted from another source, but the receiver then reports `SINET`; from NET it gets no reply. The front display then showed "iPad", so Bluetooth may well have been selected and be reported as `SINET`. Not confirmed.
+- Sound modes `STEREO`, `DIRECT`, `PURE DIRECT` work and the physical remote produced only these. `MSAUTO` gets no reply.
+- `MS?` also returns `PSDRC`, `PSLFE`, `PSBAS`, `PSTRE`.
+- Replies to one connection's queries reach every connection. Changes made with the physical remote are pushed.
+- `ZMOFF` with Zone 2 off puts the receiver in `PWSTANDBY`; `ZMON` wakes it.
+- With Network Control "Off In Standby" the receiver reports standby, then leaves the network (no ping) within about 15 s.
+- With "Always On", telnet and port 8080 answer in standby.
+- It was reachable again, and the app connected, about 2 s after its port 8080 came up.
+- Settings pages: HTTPS on port 10443, self-signed. `GET /ajax/network/get_config?type=5` returns `<NetworkControl><Control>1|2</Control></NetworkControl>` (1 Always On, 2 Off In Standby); `set_config?type=5&data=<Control>1</Control>` changes it.
+- The official Marantz app did not connect, with or without this app running.
+- A source change sent about 11 s after waking did not stick; the same command worked later. Cause unknown.
+- The devbridge's Bonjour library got no answer from the receiver although the Mac's resolver lists it.
+
+## Still assumed
+| Assumption | Where it matters |
+|---|---|
+| Setup Lock answers 423 to the settings pages (from the page's own script) | Network Control |
+| The official app can be connected at the same time | coexistence (not testable: it did not connect) |
+| Behaviour of a receiver without the settings pages: the app hides the setting | other models |
