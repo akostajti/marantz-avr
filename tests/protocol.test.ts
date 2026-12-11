@@ -36,10 +36,9 @@ describe('parseLine', () => {
       'SSSODCD DEL',
       'SSSOD END',
     ]);
-    expect(inputs(state, ['Bluetooth'])).toEqual([
+    expect(inputs(state)).toEqual([
       { code: 'SAT/CBL', name: 'Streamer' },
       { code: 'TV', name: 'TV Audio' },
-      { code: 'BT', name: 'Bluetooth' },
     ]);
   });
 

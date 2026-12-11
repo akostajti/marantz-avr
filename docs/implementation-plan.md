@@ -30,7 +30,6 @@ Not covered: power-cycle at the mains (the owner switched to standby instead), t
   - a swipe that starts on a volume key and scrolls the page still sends one step;
   - with Zone 2 on, Turn off still asks although the receiver would stay on the network;
   - with two receivers where only one answers Bonjour, that one is chosen without asking;
-  - the source list can show only Bluetooth for a moment after connecting;
   - after raising the volume limit to 98, the 5-step buttons skip 60;
   - "Not turned off. Try again." can be hidden by the reconnecting status;
   - closing the Receiver sheet while a manual address is being checked does not cancel it;

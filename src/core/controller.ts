@@ -86,7 +86,7 @@ export function createController(
 
   function update(patch: Partial<Snapshot>) {
     snapshot = { ...snapshot, ...patch };
-    snapshot.inputs = inputs(snapshot.amp, snapshot.device?.capabilityInputs ?? []);
+    snapshot.inputs = inputs(snapshot.amp);
     listeners.forEach((l) => l());
   }
 

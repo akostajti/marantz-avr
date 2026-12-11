@@ -12,7 +12,7 @@
 ## Observed in the amp test, 2026-12-11
 - `MVUP`/`MVDOWN` step 0.5; half steps read as `MV115`. `MUON`/`MUOFF` work and mute holds across source changes.
 - `SI<code>` works for BD, SAT/CBL, MPLAY, GAME, AUX1, CD, PHONO, TUNER, NET and TV.
-- `SIBT` is accepted from another source, but the receiver then reports `SINET`; from NET it gets no reply. The front display then showed "iPad", so Bluetooth may well have been selected and be reported as `SINET`. Not confirmed.
+- `SIBT` is accepted from another source, but the receiver then reports `SINET`; from NET it gets no reply. Pressing Bluetooth on the physical remote also gives `SINET` (display "HEOS Music", 2026-12-11), so this amp has no Bluetooth source to select; the app does not offer one.
 - Sound modes `STEREO`, `DIRECT`, `PURE DIRECT` work and the physical remote produced only these. `MSAUTO` gets no reply.
 - `MS?` also returns `PSDRC`, `PSLFE`, `PSBAS`, `PSTRE`.
 - Replies to one connection's queries reach every connection. Changes made with the physical remote are pushed.
