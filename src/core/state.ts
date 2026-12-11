@@ -77,7 +77,7 @@ const DEFAULT_NAMES: Record<string, string> = {
 /** Selectable inputs: those the receiver marks as used, under their user-given names. */
 export function inputs(state: AmpState): Input[] {
   // No Bluetooth entry: on the NR1200 `SIBT` selects the network source (HEOS Music), see protocol-notes.
-  const codes = Object.keys(state.sourceUsed).filter((c) => state.sourceUsed[c]);
+  const codes = Object.keys(state.sourceUsed).filter((c) => state.sourceUsed[c] && c !== 'BT');
   return codes.map((code) => ({ code, name: inputName(state, code) }));
 }
 

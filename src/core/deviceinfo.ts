@@ -5,7 +5,7 @@ export interface DeviceInfo {
   mac: string;
   model: string;
   zones: number;
-  /** Input names from the capability list, used to decide whether Bluetooth exists. */
+  /** Input names from the capability list (informational; the source list comes from the used-sources reply). */
   capabilityInputs: string[];
 }
 

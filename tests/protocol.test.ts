@@ -42,6 +42,11 @@ describe('parseLine', () => {
     ]);
   });
 
+  it('never offers Bluetooth, even if the capability list or used sources name it', () => {
+    const state = apply(['SSSODTV USE', 'SSSODBT USE', 'SSSOD END']);
+    expect(inputs(state).map((i) => i.code)).toEqual(['TV']);
+  });
+
   it('reads power, mute, source and sound mode', () => {
     const state = apply(['PWON', 'ZMOFF', 'MUON', 'SISAT/CBL', 'MSPURE DIRECT']);
     expect(state).toMatchObject({ power: true, mainZone: false, muted: true, source: 'SAT/CBL', soundMode: 'PURE DIRECT' });
