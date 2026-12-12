@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Controller } from '../core/controller';
 import { SOUND_MODES } from '../core/protocol';
+import { SPEAKER_CHOICES } from '../core/setupSettings';
 import { inputName, isStandby } from '../core/state';
 import { ARM_MS, type StepResult } from '../core/volume';
 import { DeviceSheet } from './DeviceSheet';
@@ -12,7 +13,7 @@ import { TurnOffSheet } from './TurnOffSheet';
 import { Zone2Sheet } from './Zone2Sheet';
 import { VolumeKeys } from './VolumeKeys';
 
-type OpenSheet = 'device' | 'source' | 'sound' | 'extras' | 'setup' | 'zone2' | 'off' | 'off-unknown' | null;
+type OpenSheet = 'device' | 'source' | 'sound' | 'speakers' | 'extras' | 'setup' | 'zone2' | 'off' | 'off-unknown' | null;
 const HELP_AFTER_MS = 15_000;
 
 const soundLabel = (mode: string | null) =>
@@ -286,6 +287,12 @@ export function App({ controller }: { controller: Controller }) {
                 {connected ? soundLabel(amp.soundMode) : '—'}
               </button>
             </div>
+            {amp.speakers !== null && (
+              <button type="button" className="zone2-button" onClick={() => setSheet('speakers')} aria-haspopup="dialog">
+                <small>Speakers</small>
+                {SPEAKER_CHOICES.find((s) => s.code === amp.speakers)?.label ?? '—'}
+              </button>
+            )}
             <button type="button" className="zone2-button" onClick={() => setSheet('extras')} aria-haspopup="dialog">
               <small>Tone &amp; extras</small>
               Bass, treble, sub, sleep timer…
@@ -309,6 +316,17 @@ export function App({ controller }: { controller: Controller }) {
             selected={amp.source}
             onPick={(code) => {
               if (controller.setSource(code)) setSheet(null);
+            }}
+          />
+        </Sheet>
+      )}
+      {sheet === 'speakers' && (
+        <Sheet title="Speakers" onClose={() => setSheet(null)}>
+          <Options
+            items={SPEAKER_CHOICES.map((s) => ({ code: s.code, label: s.label }))}
+            selected={amp.speakers}
+            onPick={(code) => {
+              if (controller.setSpeakers(code)) setSheet(null);
             }}
           />
         </Sheet>

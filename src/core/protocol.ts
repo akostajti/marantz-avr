@@ -19,7 +19,8 @@ export type AmpEvent =
   | { type: 'zone2Mute'; on: boolean }
   | { type: 'zone2Volume'; value: number }
   | { type: 'zone2Source'; code: string }
-  | { type: 'setting'; id: string; value: string };
+  | { type: 'setting'; id: string; value: string }
+  | { type: 'speakers'; code: string };
 
 
 const SOURCE_CODE = /^[A-Z0-9/.]{1,12}$/;
@@ -42,6 +43,10 @@ function parseZone2(rest: string): AmpEvent | null {
 
 export function parseLine(line: string): AmpEvent | null {
   if (line.startsWith('Z2')) return parseZone2(line.slice(2).trim());
+  if (line.startsWith('PSFRONT ')) {
+    const code = line.slice(8).trim();
+    return code === 'SPA' || code === 'SPB' || code === 'A+B' ? { type: 'speakers', code } : null;
+  }
   const setting = parseSetting(line);
   if (setting) return { type: 'setting', ...setting };
   if (line === 'PWON') return { type: 'power', on: true };

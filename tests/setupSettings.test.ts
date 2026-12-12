@@ -168,3 +168,42 @@ describe('setup reads that fail', () => {
     }
   }, 30_000);
 });
+
+describe('volume limit setting', () => {
+  it('is only ever offered at or below the app limit', async () => {
+    const amp = await startSimulator();
+    const controller = createController(
+      nodeTransport((_t, onService) => {
+        queueMicrotask(() => onService({ name: 'Fake', type: '_airplay._tcp', host: amp.host, httpPort: amp.httpPort, telnetPort: amp.telnetPort, setupPort: amp.httpPort }));
+        return () => {};
+      }),
+      { get: () => null, set() {} },
+      { allowLoopback: true, timing, verifyTimeoutMs: 200, sweepAfterMs: 60_000 },
+    );
+    try {
+      controller.start();
+      const end = Date.now() + 3000;
+      while (controller.getSnapshot().link !== 'connected') {
+        if (Date.now() > end) throw new Error('not connected');
+        await new Promise((r) => setTimeout(r, 10));
+      }
+      await controller.refreshSetup();
+      expect(controller.getSnapshot().setup.values.volumelimit?.value).toBe('1'); // Off, as on the real amp
+      amp.httpLog.length = 0;
+      // The app limit is 60: 70, 80 and Off would let the receiver go louder.
+      expect(await controller.changeSetup('volumelimit', '3')).toBe('unavailable');
+      expect(await controller.changeSetup('volumelimit', '1')).toBe('unavailable');
+      expect(amp.httpLog.filter((u) => u.includes('set_config'))).toEqual([]);
+      expect(await controller.changeSetup('volumelimit', '2')).toBe('ok');
+      expect(amp.state.setup.volumelimit).toBe('2');
+      controller.setCeiling(80);
+      expect(await controller.changeSetup('volumelimit', '3')).toBe('ok');
+      // Nested elements: the on-screen display.
+      expect(await controller.changeSetup('osdvolume', '2')).toBe('ok');
+      expect(amp.state.setup.osdvolume).toBe('2');
+    } finally {
+      controller.stop();
+      await amp.close();
+    }
+  }, 30_000);
+});

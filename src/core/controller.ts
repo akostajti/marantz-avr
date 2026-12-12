@@ -2,7 +2,7 @@ import type { BrowseError, Transport } from '../transport/types';
 import { connect, DEFAULT_TIMING, type Connection, type LinkStatus, type Timing } from './connection';
 import { DEFAULT_HTTP_PORT, DEFAULT_TELNET_PORT, discover, verify, type Device, type DiscoveryOptions } from './discovery';
 import { readNetworkControl, readSetupPage, setAlwaysOn, writeSetupSetting, type NetworkControl, type SetupResult } from './setup';
-import { parseSetupValue, SETUP_SETTINGS, settingByKey, getPath, type SetupValue } from './setupSettings';
+import { parseSetupValue, SETUP_SETTINGS, SPEAKER_CODES, SPEAKER_SETTING, settingByKey, getPath, type SetupValue } from './setupSettings';
 import { ZONE2_SOURCES } from './protocol';
 import { settingById } from './settings';
 import { emptyState, emptyZone2, inputs, isStandby, reduce, type AmpState, type Input } from './state';
@@ -155,7 +155,10 @@ export function createController(
     const setting = settingByKey(id);
     const current = snapshot.setup.values[id];
     if (!target || !setting || snapshot.link !== 'connected' || isStandby(snapshot.amp)) return 'unavailable';
-    if (snapshot.setup.locked || current?.access !== 'edit' || !setting.options.some((o) => o.value === value)) return 'unavailable';
+    const option = setting.options.find((o) => o.value === value);
+    if (snapshot.setup.locked || current?.access !== 'edit' || !option) return 'unavailable';
+    // Nothing that allows more volume than the limit is ever written.
+    if (option.cap !== undefined && option.cap > snapshot.ceiling) return 'unavailable';
     const checked = await verify(transport, target, options);
     if (checked?.mac !== target.mac || device?.mac !== target.mac) return 'unavailable';
     const result = await writeSetupSetting(transport, target, setting, value);
@@ -167,6 +170,18 @@ export function createController(
     // The page may show other settings differently now (for example Dynamic EQ with MultEQ off).
     if (result !== 'locked') void refreshSetup();
     return result;
+  }
+
+  /** The receiver cannot be asked over telnet which speakers are on: read the setup page once per connection. */
+  async function readSpeakers(): Promise<void> {
+    const target = device;
+    if (!target) return;
+    const mine = epoch;
+    const page = await readSetupPage(transport, target, SPEAKER_SETTING);
+    if (mine !== epoch || page?.status !== 200 || snapshot.amp.speakers !== null) return;
+    const value = parseSetupValue(SPEAKER_SETTING, page.body);
+    const code = value && SPEAKER_CODES[value.value as keyof typeof SPEAKER_CODES];
+    if (code) update({ amp: { ...snapshot.amp, speakers: code } });
   }
 
   /** False if the receiver could not be asked or gave no usable answer. */
@@ -216,13 +231,14 @@ export function createController(
             update({ link: status, devices: [...found.values()] });
             void refreshSettings();
             if (snapshot.setup.loaded) void refreshSetup();
+            void readSpeakers();
           } else {
             // A stale level must never be used for a ceiling check after reconnecting.
             guard.reset();
             zone2Guard.reset();
             update({
               link: stranger ? 'searching' : hadLink ? 'reconnecting' : 'connecting',
-              amp: { ...snapshot.amp, volume: null, muted: null, zone2: emptyZone2(), settings: {} },
+              amp: { ...snapshot.amp, volume: null, muted: null, zone2: emptyZone2(), settings: {}, speakers: null },
             });
           }
         },
@@ -423,6 +439,7 @@ export function createController(
     toggleMute: () => snapshot.amp.muted !== null && control(snapshot.amp.muted ? 'MUOFF' : 'MUON'),
     setPower: (on: boolean) => command(on ? 'ZMON' : 'ZMOFF'),
     setSource: (code: string) => snapshot.inputs.some((i) => i.code === code) && control(`SI${code}`),
+    setSpeakers: (code: string) => ['SPA', 'SPB', 'A+B'].includes(code) && control(`PSFRONT ${code}`),
     setSoundMode: (code: string) => /^[A-Z ]{1,20}$/.test(code) && control(`MS${code}`),
     selectDevice: choose,
 
