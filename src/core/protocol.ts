@@ -11,7 +11,11 @@ export type AmpEvent =
   | { type: 'sourceName'; code: string; name: string }
   | { type: 'sourceUsed'; code: string; used: boolean }
   | { type: 'sourceNamesEnd' }
-  | { type: 'sourceUsedEnd' };
+  | { type: 'sourceUsedEnd' }
+  | { type: 'zone2Power'; on: boolean }
+  | { type: 'zone2Mute'; on: boolean }
+  | { type: 'zone2Volume'; value: number }
+  | { type: 'zone2Source'; code: string };
 
 /** "47" -> 47, "475" -> 47.5 */
 function parseVolume(digits: string): number | null {
@@ -22,7 +26,23 @@ function parseVolume(digits: string): number | null {
 const SOURCE_CODE = /^[A-Z0-9/.]{1,12}$/;
 const clean = (s: string) => s.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 40);
 
+/** Zone 2 lines that look like a source but are other settings (tone, channel levels, timers...). */
+const ZONE2_OTHER = /^(ON|OFF|MU|CS|CV|HPF|PS|QUICK|SMART|SLP|STBY|HDA|SV|ECO|AUTO|DIM|BAS|TRE)/;
+
+function parseZone2(rest: string): AmpEvent | null {
+  if (rest === 'ON') return { type: 'zone2Power', on: true };
+  if (rest === 'OFF') return { type: 'zone2Power', on: false };
+  if (rest === 'MUON') return { type: 'zone2Mute', on: true };
+  if (rest === 'MUOFF') return { type: 'zone2Mute', on: false };
+  if (/^\d/.test(rest)) {
+    const value = parseVolume(rest);
+    return value === null ? null : { type: 'zone2Volume', value };
+  }
+  return SOURCE_CODE.test(rest) && !ZONE2_OTHER.test(rest) ? { type: 'zone2Source', code: rest } : null;
+}
+
 export function parseLine(line: string): AmpEvent | null {
+  if (line.startsWith('Z2')) return parseZone2(line.slice(2).trim());
   if (line === 'PWON') return { type: 'power', on: true };
   if (line === 'PWSTANDBY') return { type: 'power', on: false };
   if (line === 'ZMON') return { type: 'mainZone', on: true };
@@ -89,9 +109,15 @@ export function createLineSplitter(onLine: (line: string) => void): (chunk: stri
   };
 }
 
-export const QUERIES = ['PW?', 'ZM?', 'MV?', 'MU?', 'SI?', 'MS?', 'NSFRN ?', 'SSFUN ?', 'SSSOD ?'] as const;
+export const QUERIES = ['PW?', 'ZM?', 'MV?', 'MU?', 'Z2?', 'Z2MU?', 'SI?', 'MS?', 'NSFRN ?', 'SSFUN ?', 'SSSOD ?'] as const;
 /** Short refresh used as heartbeat. */
 export const HEARTBEAT = ['PW?', 'ZM?', 'MV?', 'MU?'] as const;
+
+/**
+ * Sources the NR1200 accepts for Zone 2 (tried on the amp; it ignores TV, AUX1, Media Player and Game).
+ * 'SOURCE' follows the main zone.
+ */
+export const ZONE2_SOURCES = ['SAT/CBL', 'BD', 'CD', 'PHONO', 'TUNER', 'NET', 'SOURCE'] as const;
 
 /** Sound modes of the NR1200, observed on the device. The capability XML does not list them. */
 export const SOUND_MODES = [

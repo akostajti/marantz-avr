@@ -17,6 +17,7 @@ A LAN-only remote for one household's Marantz receiver. Reference device: NR1200
 | F7 | Select sound mode (Stereo, Direct, Pure Direct) |
 | F8 | Follow changes made by the physical remote or other apps |
 | F9 | Soft volume ceiling (default 60, adjustable 30–98) |
+| F11 | Zone 2: power, volume (own steps and guard), mute, source (only those the receiver accepts) |
 | F10 | If the receiver would leave the network in standby: say so, ask before turning it off, and offer to set Network Control to Always On |
 
 ### Later
@@ -28,7 +29,9 @@ Zone 2 and speaker A/B; tone, balance, subwoofer; Smart Select; sleep timer; set
 - Nothing is changed while the main zone is in standby, except turning it on.
 - At most two volume steps may be unconfirmed at a time.
 - Commands are dropped, never queued, while not connected.
-- The only receiver setting the app writes is Network Control = Always On, only when the user asks, after checking the receiver's identity. It may be set while the main zone is in standby: that is when it matters.
+- The app writes only settings on an allowlist (`docs/settings-inventory.md` names the classes). Network Control = Always On is written only when the user asks, after checking the receiver's identity; it may be set while the main zone is in standby, which is when it matters. Reset, firmware update, Setup Lock, Remote ID, network/IP settings, HEOS account and speaker assignment are never written.
+- Nothing that changes loudness is written as an absolute value: it is clamped to the soft ceiling, or relative and bounded. Zone 2 uses its own steps (1) and the same ceiling, and is turned on only when its stored level is known and within the ceiling.
+- Zone 2 works while the main zone is off, but not while the whole receiver is in standby.
 - The app never switches by itself from the saved receiver to a different one.
 
 ## Non-functional (proposed targets, not yet measured on a phone)

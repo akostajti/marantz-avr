@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { createServer as createHttpServer } from 'node:http';
 import { createServer as createTcpServer, type AddressInfo, type Socket } from 'node:net';
+import { ZONE2_SOURCES } from '../../src/core/protocol';
 import { GET_NETWORK_CONTROL, SET_ALWAYS_ON } from '../../src/core/setup';
 
 const fixture = readFileSync(new URL('./fixtures/Deviceinfo.xml', import.meta.url), 'utf8');
@@ -29,6 +30,8 @@ export async function startSimulator(options: SimOptions = {}) {
     /** '1' Always On, '2' Off In Standby. */
     networkControl: '1' as '1' | '2',
     setupLocked: false,
+    /** Observed on the NR1200: volume steps by 1, mute only works while on, TV/AUX1/MPLAY/GAME are refused. */
+    zone2: { on: false, volume: 16, muted: false, source: 'SAT/CBL' },
   };
   const names: Record<string, string> = {
     BD: 'Blu-ray/DVD',
@@ -85,8 +88,12 @@ export async function startSimulator(options: SimOptions = {}) {
   const powerLine = () => (state.power ? 'PWON' : 'PWSTANDBY');
   const zoneLine = () => (state.zone ? 'ZMON' : 'ZMOFF');
 
+  const z2Power = () => (state.zone2.on ? 'Z2ON' : 'Z2OFF');
+  const z2Volume = () => `Z2${formatVolume(state.zone2.volume)}`;
   const queries: Record<string, () => string[]> = {
-    'PW?': () => [powerLine()],
+    'PW?': () => [powerLine(), ...(state.zone2.on ? ['Z2ON'] : [])],
+    'Z2?': () => [z2Power(), `Z2${state.zone2.source}`, z2Volume(), 'SVOFF'],
+    'Z2MU?': () => [state.zone2.muted ? 'Z2MUON' : 'Z2MUOFF'],
     'ZM?': () => [zoneLine()],
     'MV?': () => [volumeLine(), 'MVMAX 98'],
     'MU?': () => [state.muted ? 'MUON' : 'MUOFF'],
@@ -108,11 +115,35 @@ export async function startSimulator(options: SimOptions = {}) {
     }
     if (command === 'ZMOFF') {
       state.zone = false;
-      state.power = false;
+      // Observed: with Zone 2 on, the receiver as a whole stays on.
+      state.power = state.zone2.on;
       push(zoneLine(), powerLine());
-      return enterStandby();
+      return state.power ? undefined : enterStandby();
     }
     if (!state.power) return;
+    if (command === 'Z2ON' || command === 'Z2OFF') {
+      state.zone2.on = command === 'Z2ON';
+      return push(command);
+    }
+    if (command === 'Z2UP' || command === 'Z2DOWN') {
+      if (!state.zone2.on) return;
+      state.zone2.volume = Math.min(98, Math.max(0, state.zone2.volume + (command === 'Z2UP' ? 1 : -1)));
+      // Observed: changing the volume also unmutes Zone 2.
+      if (state.zone2.muted) {
+        state.zone2.muted = false;
+        return push(z2Volume(), 'Z2MUOFF');
+      }
+      return push(z2Volume());
+    }
+    if (command === 'Z2MUON' || command === 'Z2MUOFF') {
+      if (!state.zone2.on) return;
+      state.zone2.muted = command === 'Z2MUON';
+      return push(command);
+    }
+    if (command.startsWith('Z2') && state.zone2.on && (ZONE2_SOURCES as readonly string[]).includes(command.slice(2))) {
+      state.zone2.source = command.slice(2);
+      return push(command);
+    }
     if (command === 'MVUP' || command === 'MVDOWN') {
       state.volume = Math.min(98, Math.max(0, state.volume + (command === 'MVUP' ? 0.5 : -0.5)));
       return push(volumeLine());
@@ -184,9 +215,14 @@ export async function startSimulator(options: SimOptions = {}) {
       state.volume = v;
       push(volumeLine());
     },
+    /** Zone 2 level changed with the physical remote. */
+    remoteZone2Volume(v: number) {
+      state.zone2.volume = v;
+      push(z2Volume());
+    },
     remoteStandby() {
-      state.power = state.zone = false;
-      push(zoneLine(), powerLine());
+      state.power = state.zone = state.zone2.on = false;
+      push(zoneLine(), powerLine(), z2Power());
       enterStandby();
     },
     /** Switched on at the receiver itself. */
