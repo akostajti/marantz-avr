@@ -147,3 +147,29 @@ describe('Zone 2 level read before turning on', () => {
     expect(amp.log).toContain('Z2?');
   });
 });
+
+describe('Zone 2 turn-on safety', () => {
+  it('shares one read between two quick taps, and sends Z2ON once', async () => {
+    const { amp, c } = await connected();
+    amp.log.length = 0;
+    const [a, b] = await Promise.all([c.setZone2Power(true), c.setZone2Power(true)]);
+    expect([a, b]).toEqual(['sent', 'sent']);
+    await until(c, (s) => s.amp.zone2.on === true);
+    expect(amp.log.filter((l) => l === 'Z2ON')).toHaveLength(1);
+  });
+
+  it('does not unmute a Zone 2 that was left above the limit', async () => {
+    const { amp, c } = await connected();
+    await c.setZone2Power(true);
+    await until(c, (s) => s.amp.zone2.on === true);
+    c.toggleZone2Mute();
+    await until(c, (s) => s.amp.zone2.muted === true);
+    amp.state.zone2.volume = 70;
+    c.setCeiling(60);
+    amp.remoteZone2Volume?.(70);
+    await until(c, (s) => s.amp.zone2.volume === 70);
+    amp.log.length = 0;
+    expect(c.toggleZone2Mute()).toBe(false);
+    expect(amp.log).toEqual([]);
+  });
+});

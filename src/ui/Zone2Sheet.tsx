@@ -2,7 +2,10 @@ import { useEffect, useState } from 'react';
 import type { Controller, Snapshot } from '../core/controller';
 import { ZONE2_SOURCES } from '../core/protocol';
 import { inputName } from '../core/state';
-import { ARM_MS, type StepResult } from '../core/volume';
+import type { StepResult } from '../core/volume';
+
+/** Long enough to read why Zone 2 did not turn on. */
+const HINT_MS = 8000;
 import { Options, Sheet } from './Sheet';
 import { VolumeKeys } from './VolumeKeys';
 
@@ -14,7 +17,7 @@ export function Zone2Sheet({ controller, snapshot, onClose }: { controller: Cont
 
   useEffect(() => {
     if (!hint) return;
-    const timer = setTimeout(() => setHint(null), ARM_MS);
+    const timer = setTimeout(() => setHint(null), HINT_MS);
     return () => clearTimeout(timer);
   }, [hint]);
 

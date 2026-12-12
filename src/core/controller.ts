@@ -76,6 +76,7 @@ export function createController(
   let hadLink = false;
   /** Called when a fresh Zone 2 level arrives; used to read it before turning Zone 2 on. */
   let zone2Fresh: (() => void) | null = null;
+  let zone2TurningOn: Promise<'sent' | 'loud' | 'unavailable'> | null = null;
 
   const storedCeiling = Number(storage.get(STORAGE_CEILING));
   let snapshot: Snapshot = {
@@ -168,7 +169,7 @@ export function createController(
             zone2Fresh?.();
           }
           // Zone 2 may have changed while the receiver was in standby.
-          if (event.type === 'power' && event.on && !snapshot.amp.power) {
+          if (event.type === 'power' && event.on && snapshot.amp.power === false && (device?.zones ?? 1) >= 2) {
             connection?.send('Z2?');
             connection?.send('Z2MU?');
           }
@@ -248,6 +249,30 @@ export function createController(
     update({ link: 'searching', devices: [], browseError: null, amp: { ...emptyState(), sourceNames, sourceUsed, ...(leftInStandby && { power, mainZone }) } });
   }
 
+  /**
+   * The level can have been changed at the receiver while Zone 2 was off. The stored level is dropped, and
+   * Zone 2 is only turned on after a level has been reported anew and is within the limit.
+   */
+  async function turnZone2On(): Promise<'sent' | 'loud' | 'unavailable'> {
+    const mine = session;
+    update({ amp: { ...snapshot.amp, zone2: { ...snapshot.amp.zone2, volume: null } } });
+    const answered = new Promise<boolean>((resolve) => {
+      const timer = setTimeout(() => resolve(false), ZONE2_READ_MS);
+      zone2Fresh = () => {
+        clearTimeout(timer);
+        resolve(true);
+      };
+    });
+    const asked = command('Z2?');
+    const ok = asked && (await answered);
+    zone2Fresh = null;
+    if (!ok || mine !== session || !zone2Reachable()) return 'unavailable';
+    const { volume } = snapshot.amp.zone2;
+    if (volume === null) return 'unavailable';
+    if (volume > snapshot.ceiling) return 'loud';
+    return command('Z2ON') ? 'sent' : 'unavailable';
+  }
+
   const command = (c: string) => snapshot.link === 'connected' && !!connection?.send(c);
   /** Settings are only changed while the main zone is on. */
   const control = (c: string) => !isStandby(snapshot.amp) && command(c);
@@ -295,7 +320,13 @@ export function createController(
       return result;
     },
     releaseZone2Volume: () => zone2Guard.release(),
-    toggleZone2Mute: () => snapshot.amp.zone2.muted !== null && zone2Control(snapshot.amp.zone2.muted ? 'Z2MUOFF' : 'Z2MUON'),
+    toggleZone2Mute() {
+      const { muted, volume } = snapshot.amp.zone2;
+      if (muted === null) return false;
+      // Unmuting brings back the level it was left at: not above the limit.
+      if (muted && (volume === null || volume > snapshot.ceiling)) return false;
+      return zone2Control(muted ? 'Z2MUOFF' : 'Z2MUON');
+    },
     setZone2Source: (code: string) => (ZONE2_SOURCES as readonly string[]).includes(code) && zone2Control(`Z2${code}`),
     /**
      * Zone 2 comes on at the level it was last left at, and mute cannot be set while it is off. So it is
@@ -304,22 +335,9 @@ export function createController(
     async setZone2Power(on: boolean): Promise<'sent' | 'loud' | 'unavailable'> {
       if (!zone2Reachable()) return 'unavailable';
       if (!on) return command('Z2OFF') ? 'sent' : 'unavailable';
-      // The level can have been changed at the receiver while Zone 2 was off: read it, then decide.
-      const mine = session;
-      const answered = new Promise<boolean>((resolve) => {
-        const timer = setTimeout(() => ((zone2Fresh = null), resolve(false)), ZONE2_READ_MS);
-        zone2Fresh = () => {
-          clearTimeout(timer);
-          zone2Fresh = null;
-          resolve(true);
-        };
-      });
-      if (!command('Z2?')) return (zone2Fresh = null), 'unavailable';
-      if (!(await answered) || mine !== session || !zone2Reachable()) return 'unavailable';
-      const { volume } = snapshot.amp.zone2;
-      if (volume === null) return 'unavailable';
-      if (volume > snapshot.ceiling) return 'loud';
-      return command('Z2ON') ? 'sent' : 'unavailable';
+      // One turn-on at a time: a second tap shares the first one's answer.
+      zone2TurningOn ??= turnZone2On().finally(() => (zone2TurningOn = null));
+      return zone2TurningOn;
     },
     toggleMute: () => snapshot.amp.muted !== null && control(snapshot.amp.muted ? 'MUOFF' : 'MUON'),
     setPower: (on: boolean) => command(on ? 'ZMON' : 'ZMOFF'),

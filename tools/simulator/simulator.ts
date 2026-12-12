@@ -215,6 +215,11 @@ export async function startSimulator(options: SimOptions = {}) {
       state.volume = v;
       push(volumeLine());
     },
+    /** Zone 2 level changed with the physical remote. */
+    remoteZone2Volume(v: number) {
+      state.zone2.volume = v;
+      push(z2Volume());
+    },
     remoteStandby() {
       state.power = state.zone = state.zone2.on = false;
       push(zoneLine(), powerLine(), z2Power());
