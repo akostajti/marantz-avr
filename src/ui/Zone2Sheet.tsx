@@ -27,6 +27,8 @@ export function Zone2Sheet({ controller, snapshot, onClose }: { controller: Cont
     else if (result === 'max') setHint('Receiver maximum');
     else if (result === 'stale') setHint('Checking volume…');
     else if (result === 'send') setHint(null);
+    else if (result === 'unavailable' && zone.on && zone.muted !== false)
+      setHint(`Zone 2 is muted above your limit of ${ceiling}. Lower it on the receiver.`);
     return result;
   }
 

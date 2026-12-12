@@ -17,6 +17,8 @@ export interface AmpState {
   sourceNames: Record<string, string>;
   sourceUsed: Record<string, boolean>;
   zone2: Zone2State;
+  /** Telnet settings by id (see settings.ts); absent until the receiver reports them. */
+  settings: Record<string, string>;
 }
 
 export interface Zone2State {
@@ -40,6 +42,7 @@ export const emptyState = (): AmpState => ({
   sourceNames: {},
   sourceUsed: {},
   zone2: emptyZone2(),
+  settings: {},
 });
 
 export const isStandby = (state: AmpState): boolean => state.power === false || state.mainZone === false;
@@ -75,6 +78,8 @@ export function reduce(state: AmpState, event: AmpEvent): AmpState {
       return { ...state, zone2: { ...state.zone2, volume: event.value } };
     case 'zone2Source':
       return { ...state, zone2: { ...state.zone2, source: event.code } };
+    case 'setting':
+      return { ...state, settings: { ...state.settings, [event.id]: event.value } };
     case 'sourceNamesEnd':
     case 'sourceUsedEnd':
       return state;

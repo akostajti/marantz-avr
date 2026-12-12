@@ -6,11 +6,12 @@ import { ARM_MS, type StepResult } from '../core/volume';
 import { DeviceSheet } from './DeviceSheet';
 import { REPEAT_MS, useAfter, useController } from './hooks';
 import { Options, Sheet } from './Sheet';
+import { SettingsSheet } from './SettingsSheet';
 import { TurnOffSheet } from './TurnOffSheet';
 import { Zone2Sheet } from './Zone2Sheet';
 import { VolumeKeys } from './VolumeKeys';
 
-type OpenSheet = 'device' | 'source' | 'sound' | 'zone2' | 'off' | 'off-unknown' | null;
+type OpenSheet = 'device' | 'source' | 'sound' | 'extras' | 'zone2' | 'off' | 'off-unknown' | null;
 const HELP_AFTER_MS = 15_000;
 
 const soundLabel = (mode: string | null) =>
@@ -284,6 +285,10 @@ export function App({ controller }: { controller: Controller }) {
                 {connected ? soundLabel(amp.soundMode) : '—'}
               </button>
             </div>
+            <button type="button" className="zone2-button" onClick={() => setSheet('extras')} aria-haspopup="dialog">
+              <small>Tone &amp; extras</small>
+              Bass, treble, sub, sleep timer…
+            </button>
             {zone2Row}
           </fieldset>
         </>
@@ -293,6 +298,7 @@ export function App({ controller }: { controller: Controller }) {
       {(sheet === 'off' || sheet === 'off-unknown') && (
         <TurnOffSheet controller={controller} known={sheet === 'off'} onClose={() => setSheet(null)} />
       )}
+      {sheet === 'extras' && <SettingsSheet controller={controller} snapshot={snapshot} onClose={() => setSheet(null)} />}
       {sheet === 'zone2' && <Zone2Sheet controller={controller} snapshot={snapshot} onClose={() => setSheet(null)} />}
       {sheet === 'source' && (
         <Sheet title="Source" onClose={() => setSheet(null)}>

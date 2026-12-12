@@ -1,4 +1,7 @@
 /** Denon/Marantz control protocol: ASCII lines ending in CR. Pure functions only. */
+import { parseVolume } from './numbers';
+import { parseSetting, SETTING_QUERIES } from './settings';
+
 export type AmpEvent =
   | { type: 'power'; on: boolean }
   | { type: 'mainZone'; on: boolean }
@@ -15,13 +18,9 @@ export type AmpEvent =
   | { type: 'zone2Power'; on: boolean }
   | { type: 'zone2Mute'; on: boolean }
   | { type: 'zone2Volume'; value: number }
-  | { type: 'zone2Source'; code: string };
+  | { type: 'zone2Source'; code: string }
+  | { type: 'setting'; id: string; value: string };
 
-/** "47" -> 47, "475" -> 47.5 */
-function parseVolume(digits: string): number | null {
-  if (!/^\d{2,3}$/.test(digits)) return null;
-  return digits.length === 3 ? Number(digits) / 10 : Number(digits);
-}
 
 const SOURCE_CODE = /^[A-Z0-9/.]{1,12}$/;
 const clean = (s: string) => s.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 40);
@@ -43,6 +42,8 @@ function parseZone2(rest: string): AmpEvent | null {
 
 export function parseLine(line: string): AmpEvent | null {
   if (line.startsWith('Z2')) return parseZone2(line.slice(2).trim());
+  const setting = parseSetting(line);
+  if (setting) return { type: 'setting', ...setting };
   if (line === 'PWON') return { type: 'power', on: true };
   if (line === 'PWSTANDBY') return { type: 'power', on: false };
   if (line === 'ZMON') return { type: 'mainZone', on: true };
@@ -109,7 +110,7 @@ export function createLineSplitter(onLine: (line: string) => void): (chunk: stri
   };
 }
 
-export const QUERIES = ['PW?', 'ZM?', 'MV?', 'MU?', 'Z2?', 'Z2MU?', 'SI?', 'MS?', 'NSFRN ?', 'SSFUN ?', 'SSSOD ?'] as const;
+export const QUERIES = ['PW?', 'ZM?', 'MV?', 'MU?', 'Z2?', 'Z2MU?', 'SI?', 'MS?', ...SETTING_QUERIES, 'NSFRN ?', 'SSFUN ?', 'SSSOD ?'];
 /** Short refresh used as heartbeat. */
 export const HEARTBEAT = ['PW?', 'ZM?', 'MV?', 'MU?'] as const;
 

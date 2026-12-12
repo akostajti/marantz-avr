@@ -8,7 +8,7 @@
 | Network Control (added after the test) | read the setting, warn, set Always On | tests, review | built |
 | 3 iOS | Swift plugin, device build | acceptance table in `requirements.md` | not started |
 | 4 Zones | Zone 2 (built, M1 PR1), speaker A/B | | |
-| 5 Audio | tone, balance, subwoofer, Smart Select, sleep timer | | |
+| 5 Audio | tone, subwoofer, M-DAX, sleep timer, display, ECO, auto standby (built, M1 PR2); Smart Select and speaker A/B open, see protocol-notes | | |
 | 6 Setup | settings the receiver reports | | |
 | 7 Media | HEOS now-playing and transport | | |
 | 8 Android | Kotlin plugin | | |
@@ -30,6 +30,7 @@ Not covered: power-cycle at the mains (the owner switched to standby instead), t
   - a swipe that starts on a volume key and scrolls the page still sends one step;
   - with Zone 2 on, Turn off still asks although the receiver would stay on the network;
   - with two receivers where only one answers Bonjour, that one is chosen without asking;
+  - on the main zone a volume step also unmutes (observed 2026-12-12); with the receiver muted above the limit, a step brings the sound back at that level. Zone 2 refuses this; the main zone does not yet;
   - after raising the volume limit to 98, the 5-step buttons skip 60;
   - "Not turned off. Try again." can be hidden by the reconnecting status;
   - closing the Receiver sheet while a manual address is being checked does not cancel it;
