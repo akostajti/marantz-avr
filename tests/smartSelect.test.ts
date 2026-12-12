@@ -48,6 +48,7 @@ describe('Smart Select recall', () => {
     expect(amp.log).not.toContain('MUOFF');
     // One tap on mute must not bring it back above the limit either.
     expect(c.toggleMute()).toBe(false);
+    expect(c.stepVolume(-1)).toBe('limit'); // a step would unmute it too
     expect(amp.log).not.toContain('MUOFF');
   }, 15_000);
 

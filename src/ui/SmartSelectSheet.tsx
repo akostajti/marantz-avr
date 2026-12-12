@@ -28,7 +28,7 @@ export function SmartSelectSheet({ controller, snapshot, onClose }: { controller
           ? 'Not recalled.'
           : '';
   return (
-    <Sheet title="Smart Select" onClose={() => busy === null && onClose()}>
+    <Sheet title="Smart Select" onClose={onClose}>
       <p className="hint" role="status">
         {busy !== null ? `Recalling ${busy}…` : message}
       </p>

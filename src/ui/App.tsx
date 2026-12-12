@@ -279,7 +279,7 @@ export function App({ controller }: { controller: Controller }) {
             <legend className="visually-hidden">Controls</legend>
             <VolumeKeys active={connected} muted={amp.muted} onStep={step} onRelease={() => controller.releaseVolume()} onMute={() => controller.toggleMute()} />
             {connected && amp.muted === true && amp.volume !== null && amp.volume > snapshot.ceiling && (
-              <p className="hint" role="status">Muted above your limit of {snapshot.ceiling}. Step the volume down to unmute.</p>
+              <p className="hint" role="status">Muted above your limit of {snapshot.ceiling}. Lower it on the receiver, or recall another Smart Select.</p>
             )}
             <div className="selectors">
               <button type="button" onClick={() => setSheet('source')} aria-haspopup="dialog">

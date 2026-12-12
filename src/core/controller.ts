@@ -200,8 +200,8 @@ export function createController(
   }
 
   /**
-   * The one rule: mute, recall, wait until the receiver has sent no volume line for a moment, ask once, and unmute
-   * only on that answer being within the limit; anything else leaves it muted. (A preset may carry a volume; on the
+   * The one rule: mute, recall, wait until the receiver has sent no volume line for a moment, ask twice, and unmute
+   * only if both answers are within the limit; anything else leaves it muted. (A preset may carry a volume; on the
    * NR1200 all four left it alone.) The mute button refuses to unmute above the limit, so a muted result is safe.
    */
   async function recallSmartSelect(n: number): Promise<'restored' | 'muted-loud' | 'muted-unconfirmed' | 'unavailable'> {
@@ -228,10 +228,16 @@ export function createController(
         last = volumeAt;
       }
       if (!still()) return 'muted-unconfirmed';
-      const seen = volumeReports;
-      command('MV?');
-      if (!(await waitFor(() => volumeReports > seen, SMART_READ_MS)) || !still()) return 'muted-unconfirmed';
-      const volume = snapshot.amp.volume;
+      // Two answers, the second asked a moment after the first, must both be within the limit (one may be an early push).
+      let volume: number | null = null;
+      for (let reading = 0; reading < 2; reading++) {
+        if (reading > 0) await new Promise((done) => setTimeout(done, SMART_QUIET_MS));
+        const seen = volumeReports;
+        command('MV?');
+        if (!(await waitFor(() => volumeReports > seen, SMART_READ_MS)) || !still()) return 'muted-unconfirmed';
+        volume = snapshot.amp.volume;
+        if (volume === null || volume > snapshot.ceiling) break;
+      }
       if (volume === null || volume > snapshot.ceiling) {
         if (snapshot.amp.muted !== true) command('MUON');
         return 'muted-loud';
@@ -244,14 +250,14 @@ export function createController(
   }
 
   /** The receiver cannot be asked over telnet which speakers are on: read the setup page once per connection. */
-  async function readSpeakers(attempt = 1): Promise<void> {
+  async function readSpeakers(attempt = 1, mine = epoch): Promise<void> {
     const target = device;
-    if (!target || (attempt === 1 && speakersReading)) return;
+    // One chain per connection (its epoch); a power-on while the receiver is in standby starts it later.
+    if (!target || mine !== epoch || isStandby(snapshot.amp) || (attempt === 1 && speakersReading)) return;
     speakersReading = true;
-    const mine = epoch;
     const page = await readSetupPage(transport, target, SPEAKER_SETTING);
     // Not the receiver asked, or the connection changed meanwhile: nothing learned.
-    if (mine !== epoch || device?.mac !== target.mac || snapshot.amp.speakers !== null) return void (speakersReading = false);
+    if (mine !== epoch || device?.mac !== target.mac || snapshot.amp.speakers !== null) return void (mine === epoch && (speakersReading = false));
     const value = page?.status === 200 ? parseSetupValue(SPEAKER_SETTING, page.body) : null;
     const code = value && SPEAKER_CODES[value.value as keyof typeof SPEAKER_CODES];
     if (code) {
@@ -259,7 +265,7 @@ export function createController(
       return void update({ amp: { ...snapshot.amp, speakers: code } });
     }
     // The receiver may be busy or just waking: try again a few times.
-    if (attempt < SPEAKER_READ_TRIES) setTimeout(() => void readSpeakers(attempt + 1), SPEAKER_READ_GAP_MS);
+    if (attempt < SPEAKER_READ_TRIES) setTimeout(() => void readSpeakers(attempt + 1, mine), SPEAKER_READ_GAP_MS);
     else speakersReading = false;
   }
 
@@ -458,6 +464,8 @@ export function createController(
 
     stepVolume(direction: 1 | -1, repeat = false): StepResult {
       if (snapshot.link !== 'connected' || isStandby(snapshot.amp)) return 'unavailable';
+      // A step unmutes the receiver: while muted above the limit that would bring back a loud level.
+      if (snapshot.amp.muted === true && snapshot.amp.volume !== null && snapshot.amp.volume > snapshot.ceiling) return 'limit';
       const result = guard.request({
         direction,
         repeat,
