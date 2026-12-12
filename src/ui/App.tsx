@@ -278,6 +278,9 @@ export function App({ controller }: { controller: Controller }) {
           <fieldset className="controls" disabled={!connected}>
             <legend className="visually-hidden">Controls</legend>
             <VolumeKeys active={connected} muted={amp.muted} onStep={step} onRelease={() => controller.releaseVolume()} onMute={() => controller.toggleMute()} />
+            {connected && amp.muted === true && amp.volume !== null && amp.volume > snapshot.ceiling && (
+              <p className="hint" role="status">Muted above your limit of {snapshot.ceiling}. Step the volume down to unmute.</p>
+            )}
             <div className="selectors">
               <button type="button" onClick={() => setSheet('source')} aria-haspopup="dialog">
                 <small>Source</small>
@@ -288,7 +291,7 @@ export function App({ controller }: { controller: Controller }) {
                 {connected ? soundLabel(amp.soundMode) : '—'}
               </button>
             </div>
-            <button type="button" className="zone2-button" onClick={() => setSheet('smart')} aria-haspopup="dialog">
+            <button type="button" className="zone2-button" disabled={!connected || standby} onClick={() => setSheet('smart')} aria-haspopup="dialog">
               <small>Smart Select</small>
               Recall a saved setup
             </button>

@@ -32,7 +32,8 @@ const STORAGE_DEVICE = 'device';
 const STORAGE_CEILING = 'ceiling';
 const ZONE2_READ_MS = 1500;
 const SMART_MUTE_MS = 1500;
-const SMART_SETTLE_MS = 1500;
+const SMART_QUIET_MS = 1000;
+const SMART_QUIET_MAX_MS = 6000;
 const SMART_READ_MS = 2000;
 const SPEAKER_READ_TRIES = 6;
 const SPEAKER_READ_GAP_MS = 3000;
@@ -83,6 +84,7 @@ export function createController(
   let setupApplied = 0;
   /** Counts volume reports from the receiver, to tell a fresh one from one already seen. */
   let volumeReports = 0;
+  let volumeAt = 0;
   let smartSelecting = false;
   /** True from the first speaker read until it has succeeded or given up. */
   let speakersReading = false;
@@ -198,9 +200,9 @@ export function createController(
   }
 
   /**
-   * A Smart Select preset may carry a volume. So the receiver is muted first, the preset is recalled, and the
-   * volume is read: only a level within the limit is unmuted again. Tried on the NR1200 (mute stayed on and the
-   * volume unchanged for all four presets). Anything unconfirmed stays muted.
+   * The one rule: mute, recall, wait until the receiver has sent no volume line for a moment, ask once, and unmute
+   * only on that answer being within the limit; anything else leaves it muted. (A preset may carry a volume; on the
+   * NR1200 all four left it alone.) The mute button refuses to unmute above the limit, so a muted result is safe.
    */
   async function recallSmartSelect(n: number): Promise<'restored' | 'muted-loud' | 'muted-unconfirmed' | 'unavailable'> {
     if (!Number.isInteger(n) || n < 1 || n > 4 || smartSelecting) return 'unavailable';
@@ -211,28 +213,26 @@ export function createController(
     try {
       const wasMuted = snapshot.amp.muted;
       if (!wasMuted) {
-        if (!command('MUON') || !(await waitFor(() => snapshot.amp.muted === true, SMART_MUTE_MS)) || !still()) return 'unavailable';
+        if (!command('MUON')) return 'unavailable';
+        // A late echo may still mute it: say so rather than "not recalled".
+        if (!(await waitFor(() => snapshot.amp.muted === true, SMART_MUTE_MS)) || !still()) return 'muted-unconfirmed';
       }
       if (!command(`MSSMART${n}`)) {
-        // Nothing was recalled: undo the mute this call made.
         if (!wasMuted && still()) command('MUOFF');
         return 'unavailable';
       }
-      // The receiver sends a block of state after a recall; read the level once that has settled.
-      await new Promise((done) => setTimeout(done, SMART_SETTLE_MS));
-      if (!still()) return 'muted-unconfirmed';
-      // Read twice: the receiver pushes lines after a recall, so one reading may be an early one. Unmuting needs
-      // two readings in a row, the second asked for after the first, both within the limit.
-      let volume: number | null = null;
-      for (let reading = 0; reading < 2; reading++) {
-        const seen = volumeReports;
-        command('MV?');
-        if (!(await waitFor(() => volumeReports > seen, SMART_READ_MS)) || !still()) return 'muted-unconfirmed';
-        volume = snapshot.amp.volume;
-        if (volume === null || volume > snapshot.ceiling) break;
+      const start = Date.now();
+      let last = volumeAt;
+      while (still() && Date.now() - start < SMART_QUIET_MAX_MS && (Date.now() - Math.max(last, start) < SMART_QUIET_MS)) {
+        await new Promise((done) => setTimeout(done, 100));
+        last = volumeAt;
       }
+      if (!still()) return 'muted-unconfirmed';
+      const seen = volumeReports;
+      command('MV?');
+      if (!(await waitFor(() => volumeReports > seen, SMART_READ_MS)) || !still()) return 'muted-unconfirmed';
+      const volume = snapshot.amp.volume;
       if (volume === null || volume > snapshot.ceiling) {
-        // Muted again whatever the preset did.
         if (snapshot.amp.muted !== true) command('MUON');
         return 'muted-loud';
       }
@@ -327,6 +327,7 @@ export function createController(
           if (event.type === 'volume') {
             guard.confirm(event.value);
             volumeReports++;
+            volumeAt = Date.now();
           }
           if (event.type === 'zone2Volume') {
             zone2Guard.confirm(event.value);
