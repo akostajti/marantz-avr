@@ -158,7 +158,7 @@ export function createController(
             zone2Guard.reset();
             update({
               link: stranger ? 'searching' : hadLink ? 'reconnecting' : 'connecting',
-              amp: { ...snapshot.amp, volume: null, muted: null, zone2: emptyZone2() },
+              amp: { ...snapshot.amp, volume: null, muted: null, zone2: emptyZone2(), settings: {} },
             });
           }
         },
@@ -171,6 +171,7 @@ export function createController(
           }
           // Zone 2 may have changed while the receiver was in standby.
           if (event.type === 'power' && event.on && snapshot.amp.power === false && (device?.zones ?? 1) >= 2) {
+            zone2Guard.reset();
             connection?.send('Z2?');
             connection?.send('Z2MU?');
           }
@@ -307,6 +308,9 @@ export function createController(
 
     stepZone2Volume(direction: 1 | -1, repeat = false): StepResult {
       if (!zone2Reachable() || snapshot.amp.zone2.on !== true) return 'unavailable';
+      // A step also unmutes Zone 2 (observed): not while it is muted above the limit.
+      const { muted, volume } = snapshot.amp.zone2;
+      if (muted !== false && (volume === null || volume > snapshot.ceiling)) return 'unavailable';
       const result = zone2Guard.request({
         direction,
         repeat,

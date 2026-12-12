@@ -182,3 +182,18 @@ describe('Zone 2 turn-on failures', () => {
     expect(amp.state.zone2.on).toBe(false);
   });
 });
+
+describe('Zone 2 muted above the limit', () => {
+  it('is not unmuted by a volume step either', async () => {
+    const { amp, c } = await connected();
+    await c.setZone2Power(true);
+    await until(c, (s) => s.amp.zone2.on === true);
+    c.toggleZone2Mute();
+    await until(c, (s) => s.amp.zone2.muted === true);
+    amp.remoteZone2Volume(70);
+    await until(c, (s) => s.amp.zone2.volume === 70);
+    amp.log.length = 0;
+    expect(c.stepZone2Volume(-1)).toBe('unavailable');
+    expect(amp.log).toEqual([]);
+  });
+});

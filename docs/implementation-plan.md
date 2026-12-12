@@ -30,6 +30,7 @@ Not covered: power-cycle at the mains (the owner switched to standby instead), t
   - a swipe that starts on a volume key and scrolls the page still sends one step;
   - with Zone 2 on, Turn off still asks although the receiver would stay on the network;
   - with two receivers where only one answers Bonjour, that one is chosen without asking;
+  - on the main zone a volume step also unmutes (observed 2026-12-12); with the receiver muted above the limit, a step brings the sound back at that level. Zone 2 refuses this; the main zone does not yet;
   - after raising the volume limit to 98, the 5-step buttons skip 60;
   - "Not turned off. Try again." can be hidden by the reconnecting status;
   - closing the Receiver sheet while a manual address is being checked does not cancel it;
