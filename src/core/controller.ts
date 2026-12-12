@@ -213,15 +213,24 @@ export function createController(
       if (!wasMuted) {
         if (!command('MUON') || !(await waitFor(() => snapshot.amp.muted === true, SMART_MUTE_MS)) || !still()) return 'unavailable';
       }
-      if (!command(`MSSMART${n}`)) return 'muted-unconfirmed';
+      if (!command(`MSSMART${n}`)) {
+        // Nothing was recalled: undo the mute this call made.
+        if (!wasMuted && still()) command('MUOFF');
+        return 'unavailable';
+      }
       // The receiver sends a block of state after a recall; read the level once that has settled.
       await new Promise((done) => setTimeout(done, SMART_SETTLE_MS));
       if (!still()) return 'muted-unconfirmed';
-      const seen = volumeReports;
-      command('MV?');
-      command('MU?');
-      if (!(await waitFor(() => volumeReports > seen, SMART_READ_MS)) || !still()) return 'muted-unconfirmed';
-      const volume = snapshot.amp.volume;
+      // Read twice: the receiver pushes lines after a recall, so one reading may be an early one. Unmuting needs
+      // two readings in a row, the second asked for after the first, both within the limit.
+      let volume: number | null = null;
+      for (let reading = 0; reading < 2; reading++) {
+        const seen = volumeReports;
+        command('MV?');
+        if (!(await waitFor(() => volumeReports > seen, SMART_READ_MS)) || !still()) return 'muted-unconfirmed';
+        volume = snapshot.amp.volume;
+        if (volume === null || volume > snapshot.ceiling) break;
+      }
       if (volume === null || volume > snapshot.ceiling) {
         // Muted again whatever the preset did.
         if (snapshot.amp.muted !== true) command('MUON');
@@ -511,7 +520,12 @@ export function createController(
       zone2TurningOn ??= turnZone2On().finally(() => (zone2TurningOn = null));
       return zone2TurningOn;
     },
-    toggleMute: () => snapshot.amp.muted !== null && control(snapshot.amp.muted ? 'MUOFF' : 'MUON'),
+    toggleMute: () => {
+      if (snapshot.amp.muted === null) return false;
+      // Unmuting must not bring back a level above the limit (a muted receiver can sit above it, e.g. after a Smart Select).
+      if (snapshot.amp.muted && (snapshot.amp.volume === null || snapshot.amp.volume > snapshot.ceiling)) return false;
+      return control(snapshot.amp.muted ? 'MUOFF' : 'MUON');
+    },
     setPower: (on: boolean) => command(on ? 'ZMON' : 'ZMOFF'),
     setSource: (code: string) => snapshot.inputs.some((i) => i.code === code) && control(`SI${code}`),
     recallSmartSelect,

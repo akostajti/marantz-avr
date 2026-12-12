@@ -46,6 +46,9 @@ describe('Smart Select recall', () => {
     expect(await c.recallSmartSelect(2)).toBe('muted-loud'); // the fake preset 2 sets 80, the limit is 60
     await until((s) => s.amp.volume === 80 && s.amp.muted === true);
     expect(amp.log).not.toContain('MUOFF');
+    // One tap on mute must not bring it back above the limit either.
+    expect(c.toggleMute()).toBe(false);
+    expect(amp.log).not.toContain('MUOFF');
   }, 15_000);
 
   it('leaves a receiver that was muted muted, and refuses bad numbers and standby', async () => {
