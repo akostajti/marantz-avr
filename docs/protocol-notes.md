@@ -38,7 +38,7 @@
 - `CVSW UP|DOWN` steps by 0.5 (`CVSW 505`) and the receiver then sends a block of `CVSW`, `PSCLV`, `SSLEVC` lines.
 - `PSMDAX OFF|LOW|MED|HI`, `SLPOFF|SLP010..SLP120`, `DIM BRI|DIM|DAR|OFF`, `ECOON|ECOAUTO|ECOOFF`, `STBYOFF|STBY15M|30M|60M` all work, are answered with the new value, and can be queried (`PSMDAX ?`, `SLP?`, `DIM ?`, `ECO?`, `STBY?`).
 - `PSDRC AUTO|OFF` gets no reply in Stereo: not offered. `PSDELAY 010` works (audio delay), not offered yet.
-- Speaker A/B: the capability XML lists `SpeakerAB`, but `AppCommand.xml` answers an empty `<rx>` for every command tried, and no telnet command was found. Not built.
+- Speaker A/B: `PSFRONT SPA`, `PSFRONT SPB` and `PSFRONT A+B` switch the front speakers; the receiver answers `SSFRSDST <x>` and `PSFRONT <x>` and pushes them when the remote changes it. `PSFRONT ?` gets no answer, so the current choice is read once from the setup page (`speakers`, type 8: 1 A, 2 B, 3 A+B; the same page also accepts a write). `AppCommand.xml` answers an empty `<rx>` to everything tried.
 - Smart Select: `MSSMART?` answers `MSSMART0`; recall stores a volume, so it is not built until the loudness rule can be tested.
 
 ## Setup pages: writes (observed 2026-12-12)
@@ -46,6 +46,14 @@
 - Auto lip sync (`audio`, type 6, `<AutoLipSync>1|2</AutoLipSync>`): changed from the app and read back.
 - Audyssey (`audio`, type 9): while `<Setup>` is 2 (measurement never run) a change answers 500 and nothing changes; Dynamic EQ and Dynamic Volume are also marked `display="2"` (greyed out). The app shows these rows read-only with that reason.
 - Elements carry `display`: 1 not available (hidden), 2 greyed out (read-only), 3 selectable.
+
+## Smart Select (observed 2026-12-12)
+- `MSSMART1`..`MSSMART4` recall a preset; `MSSMART ?` answers the last one. A recall pushes a block of state (source, Audyssey, delay, `MVMAX`...). On this amp, with the amp muted, all four presets left the volume at 11.5 and mute on; they changed only the source. A preset may still carry a volume, so the app mutes first, recalls, reads the volume, and unmutes only within its limit.
+
+## Setup pages in standby (observed 2026-12-12)
+- In standby (it went there by itself after 15 minutes idle) a setup-page write answers 200 or 500 and changes nothing. The app refuses setup changes while the main zone is off, for this reason; an earlier speaker test in standby wrongly looked like "no effect".
+- Written and read back with the amp on, then restored: `audio` type 7 `<Limit>` (1 Off, 2 60, 3 70, 4 80), `video` type 7 on-screen display (`<OnScreenDisplay><Volume>` 1 Bottom, 2 Top, 3 Off; `<Info>` 0/1; `<NowPlaying>` 1 Always on, 2 Auto off), `speakers` type 8.
+- The receiver's own volume limit is Off on this amp. The app offers only limits at or below its own volume limit.
 
 ## Still assumed
 | Assumption | Where it matters |

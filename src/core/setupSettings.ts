@@ -5,7 +5,7 @@
  */
 import { XMLParser } from 'fast-xml-parser';
 
-export type Section = 'audio' | 'general' | 'video' | 'network';
+export type Section = 'audio' | 'general' | 'video' | 'network' | 'speakers';
 
 export interface SetupSetting {
   id: string;
@@ -18,7 +18,11 @@ export interface SetupSetting {
   read: readonly string[];
   /** Elements wrapped around the value when writing. */
   write: readonly string[];
-  options: readonly { value: string; label: string }[];
+  /**
+   * `cap`: the loudest volume (0-98 scale) the option allows. An option with a cap above the app's volume
+   * limit is never offered, so no change here can make the receiver louder than the limit.
+   */
+  options: readonly { value: string; label: string; cap?: number }[];
   /** Another value on the same page that must be so for the receiver to accept a change (tried on the NR1200). */
   needs?: { read: readonly string[]; value: string; reason: string };
 }
@@ -30,6 +34,9 @@ const onOff = [
 
 /** Setup 1 = the Audyssey measurement was done. Without it the receiver answers 500 to a change (2026-12-12). */
 const AUDYSSEY_SET_UP = { read: ['Audyssey', 'Setup'], value: '1', reason: 'Room correction (Audyssey) has not been set up on this receiver.' } as const;
+
+/** Scale 1 is the 0-98 scale; in dB (2) the limit options mean other levels, so they are not offered. */
+const VOLUME_IN_STEPS = { read: ['Volume', 'Scale'], value: '1', reason: 'This receiver shows volume in dB, so its limit cannot be compared with the app limit.' } as const;
 
 export const SETUP_SETTINGS: readonly SetupSetting[] = [
   {
@@ -59,7 +66,63 @@ export const SETUP_SETTINGS: readonly SetupSetting[] = [
     ],
   },
   { id: 'lipsync', group: 'Audio', label: 'Auto lip sync', help: 'Matches sound to the TV picture', section: 'audio', type: 6, read: ['AudioDelay', 'AutoLipSync'], write: ['AutoLipSync'], options: onOff },
+  {
+    id: 'volumelimit', group: 'Audio', label: 'Receiver volume limit', help: 'The receiver itself stops here', section: 'audio', type: 7,
+    read: ['Volume', 'Limit'], write: ['Limit'], needs: VOLUME_IN_STEPS,
+    options: [
+      { value: '2', label: '60', cap: 60 },
+      { value: '3', label: '70', cap: 70 },
+      { value: '4', label: '80', cap: 80 },
+      { value: '1', label: 'Off', cap: 98 },
+    ],
+  },
+  {
+    id: 'osdvolume', group: 'Video', label: 'Volume on TV', help: 'On-screen display', section: 'video', type: 7,
+    read: ['OnScreenDisplay', 'Volume'], write: ['OnScreenDisplay', 'Volume'],
+    options: [
+      { value: '1', label: 'Bottom' },
+      { value: '2', label: 'Top' },
+      { value: '3', label: 'Off' },
+    ],
+  },
+  {
+    id: 'osdinfo', group: 'Video', label: 'Input info on TV', section: 'video', type: 7,
+    read: ['OnScreenDisplay', 'Info'], write: ['OnScreenDisplay', 'Info'],
+    options: [
+      { value: '1', label: 'On' },
+      { value: '0', label: 'Off' },
+    ],
+  },
+  {
+    id: 'osdnowplaying', group: 'Video', label: 'Now playing on TV', section: 'video', type: 7,
+    read: ['OnScreenDisplay', 'NowPlaying'], write: ['OnScreenDisplay', 'NowPlaying'],
+    options: [
+      { value: '1', label: 'Always on' },
+      { value: '2', label: 'Auto off' },
+    ],
+  },
 ];
+
+/**
+ * Front speakers (Speaker A, B or both). Changed over telnet (`PSFRONT SPA|SPB|A+B`, which the receiver also
+ * pushes) and only read here, once, because the receiver has no query for it. Not in the settings list.
+ */
+export const SPEAKER_SETTING: SetupSetting = {
+  id: 'speakers', group: 'Speakers', label: 'Front speakers', section: 'speakers', type: 8,
+  read: ['FrontSpeaker'], write: ['FrontSpeaker'],
+  options: [
+    { value: '1', label: 'Speaker A' },
+    { value: '2', label: 'Speaker B' },
+    { value: '3', label: 'Speakers A+B' },
+  ],
+};
+/** Telnet code for each page value. */
+export const SPEAKER_CODES = { '1': 'SPA', '2': 'SPB', '3': 'A+B' } as const;
+export const SPEAKER_CHOICES = [
+  { code: 'SPA', label: 'Speaker A' },
+  { code: 'SPB', label: 'Speaker B' },
+  { code: 'A+B', label: 'Speakers A+B' },
+] as const;
 
 export const settingByKey = (id: string) => SETUP_SETTINGS.find((s) => s.id === id);
 
@@ -71,7 +134,7 @@ export const setPath = (s: SetupSetting, value: string) =>
 
 /** Every address the settings list can request: what the bridge allows, and nothing else. */
 export function setupRequests(): Set<string> {
-  const all = new Set<string>();
+  const all = new Set<string>([getPath(SPEAKER_SETTING)]);
   for (const s of SETUP_SETTINGS) {
     all.add(getPath(s));
     for (const o of s.options) all.add(setPath(s, o.value));

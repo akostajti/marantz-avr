@@ -22,6 +22,8 @@ const formatVolume = (v: number) => {
 
 export async function startSimulator(options: SimOptions = {}) {
   const state = {
+    /** Front speakers: 'SPA' | 'SPB' | 'A+B'. */
+    speakers: 'SPA',
     power: true,
     zone: true,
     volume: 47,
@@ -36,7 +38,7 @@ export async function startSimulator(options: SimOptions = {}) {
     zone2: { on: false, volume: 16, muted: false, source: 'SAT/CBL' },
     /** Setup-page settings (as on the NR1200: Dynamic EQ and Dynamic Volume are greyed out while MultEQ is off). */
     audysseySetUp: true,
-    setup: { multeq: '4', dynamiceq: '2', reflevel: '0', dynvol: '4', lipsync: '1' } as Record<string, string>,
+    setup: { multeq: '4', dynamiceq: '2', reflevel: '0', dynvol: '4', lipsync: '1', volumelimit: '1', osdvolume: '1', osdinfo: '1', osdnowplaying: '1' } as Record<string, string>,
     /** Telnet settings as the receiver reports them: levels as numbers, choices as option codes. */
     settings: { bass: 50, treble: 50, sub: 50, mdax: 'OFF', sleep: 'OFF', dimmer: 'BRI', eco: 'OFF', autostandby: '15M' } as Record<string, number | string>,
   };
@@ -135,6 +137,17 @@ export async function startSimulator(options: SimOptions = {}) {
       return state.power ? undefined : enterStandby();
     }
     if (!state.power) return;
+    // Observed: a recall changes the source and leaves mute alone; here preset 2 also carries a volume.
+    if (/^MSSMART[1-4]$/.test(command)) {
+      const preset = { 1: { source: 'SAT/CBL' }, 2: { source: 'BD', volume: 80 }, 3: { source: 'CD' }, 4: { source: 'NET' } }[Number(command.slice(7)) as 1 | 2 | 3 | 4];
+      state.source = preset.source;
+      if ('volume' in preset) state.volume = preset.volume as number;
+      return push(`SI${state.source}`, volumeLine());
+    }
+    if (command.startsWith('PSFRONT ') && ['SPA', 'SPB', 'A+B'].includes(command.slice(8))) {
+      state.speakers = command.slice(8);
+      return push(`SSFRSDST ${state.speakers}`, `PSFRONT ${state.speakers}`);
+    }
     for (const def of SETTINGS) {
       if (def.kind === 'stepper' && (command === def.up || command === def.down)) {
         const current = state.settings[def.id] as number;
@@ -215,8 +228,9 @@ export async function startSimulator(options: SimOptions = {}) {
       const type = Number(url.searchParams.get('type'));
       if (section[2] === 'set') {
         if (state.setupLocked) return void res.writeHead(423).end();
-        const m = /^<(\w+)>(\w+)<\/\1>$/.exec(url.searchParams.get('data') ?? '');
-        const setting = m && SETUP_SETTINGS.find((s) => s.section === section[1] && s.type === type && s.write[0] === m[1]);
+        const m = /^((?:<\w+>)+)(\w+)((?:<\/\w+>)+)$/.exec(url.searchParams.get('data') ?? '');
+        const tags = m ? [...m[1]!.matchAll(/<(\w+)>/g)].map((x) => x[1]) : [];
+        const setting = m && SETUP_SETTINGS.find((s) => s.section === section[1] && s.type === type && s.write.join() === tags.join());
         if (!setting || !m) return void res.writeHead(400).end();
         state.setup[setting.id] = m[2]!;
         return void res.writeHead(200).end();
@@ -224,12 +238,18 @@ export async function startSimulator(options: SimOptions = {}) {
       if (state.setupLocked) return void res.writeHead(423).end();
       const off = state.setup.multeq === '4';
       const body =
-        type === 9
+        section[1] === 'speakers' && type === 8
+          ? `<FrontSpeaker>${{ SPA: 1, SPB: 2, 'A+B': 3 }[state.speakers]}</FrontSpeaker>`
+          : section[1] === 'video' && type === 7
+          ? `<OnScreenDisplay><Volume>${state.setup.osdvolume}</Volume><Info>${state.setup.osdinfo}</Info><NowPlaying>${state.setup.osdnowplaying}</NowPlaying></OnScreenDisplay>`
+          : section[1] === 'audio' && type === 7
+            ? `<Volume><Scale>1</Scale><Limit>${state.setup.volumelimit}</Limit><PowerOnLevel>99</PowerOnLevel><MuteLevel>1</MuteLevel></Volume>`
+            : type === 9
           ? `<Audyssey><Setup>${state.audysseySetUp ? 1 : 2}</Setup><MultEQ group="3" display="3">${state.setup.multeq}</MultEQ><DynamicEQ display="${off ? 2 : 3}">${state.setup.dynamiceq}</DynamicEQ><ReferenceLevelOffset display="${off ? 1 : 3}">${state.setup.reflevel}</ReferenceLevelOffset><DynamicVolume display="${off ? 2 : 3}">${state.setup.dynvol}</DynamicVolume></Audyssey>`
           : type === 6
             ? `<AudioDelay><AutoLipSync>${state.setup.lipsync}</AutoLipSync><Adjust>0</Adjust></AudioDelay>`
             : null;
-      if (section[1] !== 'audio' || body === null) return void res.writeHead(500).end();
+      if (body === null) return void res.writeHead(500).end();
       return void res.writeHead(200, { 'content-type': 'text/xml' }).end(`<?xml version="1.0" encoding="utf-8"?>${body}`);
     }
     if (req.url === GET_NETWORK_CONTROL || req.url === SET_ALWAYS_ON) {

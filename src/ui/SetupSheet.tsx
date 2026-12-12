@@ -75,12 +75,13 @@ export function SetupSheet({ controller, snapshot, onBack, onClose }: { controll
                   </span>
                   <div className={`segments ${pending?.id === s.id ? 'pending' : ''}`}>
                     {s.options.map((o) => (
-                      <button key={o.value} type="button" aria-pressed={shownValue === o.value} disabled={!editable} onClick={() => void change(s.id, o.value)}>
+                      <button key={o.value} type="button" aria-pressed={shownValue === o.value} disabled={!editable || (o.cap !== undefined && o.cap > snapshot.ceiling)} onClick={() => void change(s.id, o.value)}>
                         {o.label}
                       </button>
                     ))}
                   </div>
                   {current.access === 'read-only' && <small className="hint">{current.reason ?? 'Set by the receiver.'}</small>}
+                  {s.options.some((o) => o.cap !== undefined && o.cap > snapshot.ceiling) && <small className="hint">Settings above your volume limit ({snapshot.ceiling}) are not offered.</small>}
                   {failed === s.id && <small className="hint" role="status">Not changed.</small>}
                 </div>
               );

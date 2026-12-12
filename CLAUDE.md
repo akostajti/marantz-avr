@@ -31,6 +31,9 @@ A remote-control app for Marantz network receivers (reference device: NR1200), s
 * **A fake proves nothing about the device:** behaviour it was built to assume stays unverified until tried on the real one. Check assumptions there early.
 * **Delayed or confirmed commands** are sent only on positive confirmation (state the one rule that allows sending). If reviews keep finding timing bugs, simplify the rule instead of patching.
 * **Test mocks must change state as the real code does:** a mocked controller that never updates its snapshot hides broken UI flows. Run changed flows in the browser too.
+* **Tie a wait to its own request:** replies to one query reach every connection and can arrive late, so anything that waits for a reading (a level before turning a zone on) must accept only the answer to its own request, not any event of that type.
+* **Probe the real device before designing:** the first minutes on the amp showed what the fake had assumed wrongly (`PWON` also turns Zone 2 on, a volume step unmutes, a setting write answers 500). Try each command and its limits on the device, and put the result in `docs/protocol-notes.md`.
+* **Simplify a rule that keeps being patched:** if a rule gets a third review round, write it as one sentence (clear nothing, read once, one at a time) and rebuild it.
 
 ## 7. Session End
 
