@@ -76,6 +76,7 @@ export function createController(
   let settingsApplied = 0;
   let setupIssued = 0;
   let setupApplied = 0;
+  let setupChanging: Promise<SetupResult | 'unavailable'> | null = null;
   /** Changes whenever the connection does, so that a delayed command is not sent into a later one. */
   let session = 0;
   /** Whether the current receiver has answered since it was chosen. */
@@ -133,6 +134,8 @@ export function createController(
       if (mine !== epoch) return;
       if (page?.status === 423) {
         locked = true;
+        const known = before[setting.id];
+        if (known) values[setting.id] = known;
       } else if (page?.status !== 200) {
         failed = true;
         const known = before[setting.id];
@@ -145,6 +148,25 @@ export function createController(
     if (seq < setupApplied) return;
     setupApplied = seq;
     update({ setup: { values, locked, loaded: true, failed } });
+  }
+
+  async function changeSetupNow(id: string, value: string): Promise<SetupResult | 'unavailable'> {
+    const target = device;
+    const setting = settingByKey(id);
+    const current = snapshot.setup.values[id];
+    if (!target || !setting || snapshot.link !== 'connected' || isStandby(snapshot.amp)) return 'unavailable';
+    if (snapshot.setup.locked || current?.access !== 'edit' || !setting.options.some((o) => o.value === value)) return 'unavailable';
+    const checked = await verify(transport, target, options);
+    if (checked?.mac !== target.mac || device?.mac !== target.mac) return 'unavailable';
+    const result = await writeSetupSetting(transport, target, setting, value);
+    if (device?.mac !== target.mac) return result;
+    if (result === 'locked') update({ setup: { ...snapshot.setup, locked: true } });
+    if (result === 'ok') update({ setup: { ...snapshot.setup, values: { ...snapshot.setup.values, [id]: { value, access: 'edit' } } } });
+    // The write is newer than any read still in flight.
+    setupApplied = ++setupIssued;
+    // The page may show other settings differently now (for example Dynamic EQ with MultEQ off).
+    if (result !== 'locked') void refreshSetup();
+    return result;
   }
 
   /** False if the receiver could not be asked or gave no usable answer. */
@@ -410,23 +432,11 @@ export function createController(
      * Changes one listed setting. Only while the main zone is on, only on the receiver that was chosen, and
      * only a value the list offers. 'unavailable' if nothing was sent.
      */
-    async changeSetup(id: string, value: string): Promise<SetupResult | 'unavailable'> {
-      const target = device;
-      const setting = settingByKey(id);
-      const current = snapshot.setup.values[id];
-      if (!target || !setting || snapshot.link !== 'connected' || isStandby(snapshot.amp)) return 'unavailable';
-      if (snapshot.setup.locked || current?.access !== 'edit' || !setting.options.some((o) => o.value === value)) return 'unavailable';
-      const checked = await verify(transport, target, options);
-      if (checked?.mac !== target.mac || device?.mac !== target.mac) return 'unavailable';
-      const result = await writeSetupSetting(transport, target, setting, value);
-      if (device?.mac !== target.mac) return result;
-      if (result === 'locked') update({ setup: { ...snapshot.setup, locked: true } });
-      if (result === 'ok') update({ setup: { ...snapshot.setup, values: { ...snapshot.setup.values, [id]: { value, access: 'edit' } } } });
-      // The write is newer than any read still in flight.
-      setupApplied = ++setupIssued;
-      // The page may show other settings differently now (for example Dynamic EQ with MultEQ off).
-      if (result !== 'locked') void refreshSetup();
-      return result;
+    /** One change at a time: a second one is not started while the first is being written and read back. */
+    changeSetup(id: string, value: string): Promise<SetupResult | 'unavailable'> {
+      if (setupChanging) return Promise.resolve('unavailable');
+      setupChanging = changeSetupNow(id, value).finally(() => (setupChanging = null));
+      return setupChanging;
     },
     refreshSettings,
 

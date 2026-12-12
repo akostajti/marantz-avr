@@ -19,8 +19,13 @@ export function SetupSheet({ controller, snapshot, onBack, onClose }: { controll
   useEffect(() => {
     if (link !== 'connected') return;
     if (loaded && !unreadable) return;
-    const timer = setTimeout(() => void controller.refreshSetup(), loaded ? RETRY_MS : 0);
-    return () => clearTimeout(timer);
+    if (!loaded) {
+      const timer = setTimeout(() => void controller.refreshSetup(), 0);
+      return () => clearTimeout(timer);
+    }
+    // Keeps trying until every page has been read: the receiver may be busy for a while.
+    const timer = setInterval(() => void controller.refreshSetup(), RETRY_MS);
+    return () => clearInterval(timer);
   }, [controller, link, loaded, unreadable]);
 
   async function change(id: string, value: string) {
