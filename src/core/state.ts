@@ -16,7 +16,17 @@ export interface AmpState {
   friendlyName: string | null;
   sourceNames: Record<string, string>;
   sourceUsed: Record<string, boolean>;
+  zone2: Zone2State;
 }
+
+export interface Zone2State {
+  on: boolean | null;
+  muted: boolean | null;
+  volume: number | null;
+  source: string | null;
+}
+
+export const emptyZone2 = (): Zone2State => ({ on: null, muted: null, volume: null, source: null });
 
 export const emptyState = (): AmpState => ({
   power: null,
@@ -29,6 +39,7 @@ export const emptyState = (): AmpState => ({
   friendlyName: null,
   sourceNames: {},
   sourceUsed: {},
+  zone2: emptyZone2(),
 });
 
 export const isStandby = (state: AmpState): boolean => state.power === false || state.mainZone === false;
@@ -55,6 +66,14 @@ export function reduce(state: AmpState, event: AmpEvent): AmpState {
       return { ...state, sourceNames: { ...state.sourceNames, [event.code]: event.name } };
     case 'sourceUsed':
       return { ...state, sourceUsed: { ...state.sourceUsed, [event.code]: event.used } };
+    case 'zone2Power':
+      return { ...state, zone2: { ...state.zone2, on: event.on } };
+    case 'zone2Mute':
+      return { ...state, zone2: { ...state.zone2, muted: event.on } };
+    case 'zone2Volume':
+      return { ...state, zone2: { ...state.zone2, volume: event.value } };
+    case 'zone2Source':
+      return { ...state, zone2: { ...state.zone2, source: event.code } };
     case 'sourceNamesEnd':
     case 'sourceUsedEnd':
       return state;
@@ -72,6 +91,7 @@ const DEFAULT_NAMES: Record<string, string> = {
   PHONO: 'Phono',
   TUNER: 'Tuner',
   NET: 'HEOS Music',
+  SOURCE: 'Same as main',
 };
 
 /** Selectable inputs: those the receiver marks as used, under their user-given names. */

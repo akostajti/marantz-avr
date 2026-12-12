@@ -25,6 +25,14 @@
 - A source change sent about 11 s after waking did not stick; the same command worked later. Cause unknown.
 - The devbridge's Bonjour library got no answer from the receiver although the Mac's resolver lists it.
 
+## Zone 2 (observed 2026-12-12)
+- `PWON` turns Zone 2 on as well (`ZMON`, `PWON`, `Z2ON`); the app uses `ZMON`/`ZMOFF` for the main zone and `Z2ON`/`Z2OFF` for Zone 2.
+- `Z2?` answers `Z2ON|OFF`, source, volume and `SVOFF`, also while Zone 2 is off (the stored level). `Z2MU?` gives mute.
+- `Z2UP`/`Z2DOWN` step by 1 and answer `Z2<level>`; a step also unmutes. `Z2MUON` does nothing while Zone 2 is off.
+- Zone 2 accepts sources SAT/CBL, BD, CD, PHONO, TUNER, NET and `SOURCE` (follow main). It ignores TV, AUX1, MPLAY and GAME (no reply, source unchanged).
+- Answers can arrive one query late when commands are sent at 0.7 s intervals; the app reads pushes, not replies in sequence.
+- Assumed: with Zone 2 on, `ZMOFF` keeps the receiver on (`PWON`).
+
 ## Still assumed
 | Assumption | Where it matters |
 |---|---|

@@ -193,3 +193,60 @@ describe('first launch', () => {
     expect(selectDevice).toHaveBeenCalledWith(snapshot.device);
   });
 });
+
+describe('Zone 2', () => {
+  /** A controller whose snapshot changes as the real one does. */
+  function fake(zone2: Snapshot['amp']['zone2'], power = true, mainZone = true) {
+    HTMLDialogElement.prototype.showModal = function () {
+      this.open = true;
+    };
+    let current: Snapshot = { ...snapshot, amp: { ...snapshot.amp, power, mainZone, zone2 } };
+    const listeners = new Set<() => void>();
+    const set = (patch: Partial<Snapshot['amp']['zone2']>) => {
+      current = { ...current, amp: { ...current.amp, zone2: { ...current.amp.zone2, ...patch } } };
+      listeners.forEach((l) => l());
+    };
+    const controller = {
+      start() {},
+      stop() {},
+      subscribe: (l: () => void) => (listeners.add(l), () => void listeners.delete(l)),
+      getSnapshot: () => current,
+      setZone2Power: vi.fn((on: boolean) => (set({ on }), 'sent')),
+      stepZone2Volume: vi.fn(() => 'send'),
+      releaseZone2Volume() {},
+      toggleZone2Mute: vi.fn(() => true),
+      setZone2Source: vi.fn(() => true),
+      releaseVolume() {},
+      setChoosing() {},
+    } as unknown as Controller;
+    return controller;
+  }
+
+  it('turns on from its sheet, and the sheet follows the new state', () => {
+    const controller = fake({ on: false, muted: false, volume: 16, source: 'SAT/CBL' });
+    render(<App controller={controller} />);
+    fireEvent.click(screen.getByRole('button', { name: /Zone 2/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Turn on Zone 2' }));
+    expect(controller.setZone2Power).toHaveBeenCalledWith(true);
+    expect(screen.getByRole('button', { name: 'Turn off Zone 2' })).toBeTruthy();
+    expect(screen.getByRole('group', { name: 'Zone 2 volume' }).hasAttribute('disabled')).toBe(false);
+  });
+
+  it('explains a refusal to turn on a loud Zone 2', () => {
+    const controller = fake({ on: false, muted: false, volume: 70, source: 'CD' });
+    (controller.setZone2Power as unknown as ReturnType<typeof vi.fn>).mockReturnValue('loud');
+    render(<App controller={controller} />);
+    fireEvent.click(screen.getByRole('button', { name: /Zone 2/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Turn on Zone 2' }));
+    expect(screen.getByText(/above your limit of 60/)).toBeTruthy();
+  });
+
+  it('stays reachable while only the main zone is off, and is hidden in full standby', () => {
+    const only = fake({ on: true, muted: false, volume: 20, source: 'CD' }, true, false);
+    render(<App controller={only} />);
+    expect(screen.getByRole('button', { name: /Zone 2/ })).toBeTruthy();
+    cleanup();
+    render(<App controller={fake({ on: false, muted: false, volume: 20, source: 'CD' }, false, false)} />);
+    expect(screen.queryByRole('button', { name: /Zone 2/ })).toBeNull();
+  });
+});

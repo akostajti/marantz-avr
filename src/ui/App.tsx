@@ -7,9 +7,10 @@ import { DeviceSheet } from './DeviceSheet';
 import { REPEAT_MS, useAfter, useController } from './hooks';
 import { Options, Sheet } from './Sheet';
 import { TurnOffSheet } from './TurnOffSheet';
+import { Zone2Sheet } from './Zone2Sheet';
 import { VolumeKeys } from './VolumeKeys';
 
-type OpenSheet = 'device' | 'source' | 'sound' | 'off' | 'off-unknown' | null;
+type OpenSheet = 'device' | 'source' | 'sound' | 'zone2' | 'off' | 'off-unknown' | null;
 const HELP_AFTER_MS = 15_000;
 
 const soundLabel = (mode: string | null) =>
@@ -61,6 +62,8 @@ export function App({ controller }: { controller: Controller }) {
   useEffect(() => {
     setSheet((open) => {
       if (open === 'device') return open;
+      // Zone 2 stays usable while only the main zone is off.
+      if (open === 'zone2') return connected && amp.power !== false ? open : null;
       if (standby || (!connected && !open?.startsWith('off'))) return null;
       return open;
     });
@@ -106,6 +109,13 @@ export function App({ controller }: { controller: Controller }) {
         : hint?.result === 'stale'
         ? 'Checking volume…'
         : `Limit ${ceiling}. Press + again to go higher.`;
+
+  const zone2Row = connected && (device?.zones ?? 1) >= 2 && amp.power !== false && (
+    <button type="button" className="zone2-button" onClick={() => setSheet('zone2')} aria-haspopup="dialog">
+      <small>Zone 2</small>
+      {amp.zone2.on === null ? '—' : amp.zone2.on ? `On · ${amp.zone2.volume ?? '––'}${amp.zone2.muted ? ' · Muted' : ''}` : 'Off'}
+    </button>
+  );
 
   const permissionDenied = browseError === 'permission-denied' && !connected;
   const empty = !device;
@@ -205,6 +215,7 @@ export function App({ controller }: { controller: Controller }) {
           <button ref={turnOn} type="button" className="primary turn-on" onClick={() => controller.setPower(true)}>
             Turn on
           </button>
+          {zone2Row}
         </section>
       ) : (
         <>
@@ -273,6 +284,7 @@ export function App({ controller }: { controller: Controller }) {
                 {connected ? soundLabel(amp.soundMode) : '—'}
               </button>
             </div>
+            {zone2Row}
           </fieldset>
         </>
       )}
@@ -281,6 +293,7 @@ export function App({ controller }: { controller: Controller }) {
       {(sheet === 'off' || sheet === 'off-unknown') && (
         <TurnOffSheet controller={controller} known={sheet === 'off'} onClose={() => setSheet(null)} />
       )}
+      {sheet === 'zone2' && <Zone2Sheet controller={controller} snapshot={snapshot} onClose={() => setSheet(null)} />}
       {sheet === 'source' && (
         <Sheet title="Source" onClose={() => setSheet(null)}>
           <Options

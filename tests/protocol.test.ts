@@ -22,7 +22,7 @@ describe('parseLine', () => {
   });
 
   it('ignores replies that only look like state', () => {
-    for (const line of ['SVOFF', 'MSSMART0', 'Z2OFF', 'Z216', 'PSBAS 50', 'MVabc', 'garbage', ''])
+    for (const line of ['SVOFF', 'MSSMART0', 'Z2CS ON', 'Z2PSBAS 50', 'Z2QUICK1', 'Z2MU', 'Z2', 'PSBAS 50', 'MVabc', 'garbage', ''])
       expect(parseLine(line), line).toBeNull();
   });
 

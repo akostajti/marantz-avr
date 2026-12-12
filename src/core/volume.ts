@@ -3,6 +3,8 @@
  * Above the soft ceiling a held button stops, and going further needs deliberate separate taps.
  */
 export const STEP = 0.5;
+/** Zone 2 steps by 1 (observed on the NR1200). */
+export const ZONE2_STEP = 1;
 export const DEFAULT_CEILING = 60;
 const MAX_PENDING = 2;
 const PENDING_TIMEOUT_MS = 1000;
@@ -26,7 +28,7 @@ export interface StepRequest {
   ceiling: number;
 }
 
-export function createVolumeGuard(now: () => number = Date.now) {
+export function createVolumeGuard(now: () => number = Date.now, step: number = STEP) {
   /** Sent but unconfirmed steps, oldest first. */
   let pending: { direction: 1 | -1; at: number }[] = [];
   let armedUntil = -Infinity;
@@ -46,10 +48,10 @@ export function createVolumeGuard(now: () => number = Date.now) {
       pending = waiting;
       if (direction === 1 && stale) return 'stale';
       if (pending.length >= MAX_PENDING) return 'busy';
-      const expected = confirmed + STEP * pending.reduce((sum, p) => sum + p.direction, 0);
+      const expected = confirmed + step * pending.reduce((sum, p) => sum + p.direction, 0);
       if (direction === 1) {
-        if (expected + STEP > max) return 'max';
-        if (expected + STEP > ceiling) {
+        if (expected + step > max) return 'max';
+        if (expected + step > ceiling) {
           // Stopping a held button is the warning: the next deliberate tap goes through.
           const armed = t <= armedUntil;
           armedUntil = t + ARM_MS;
@@ -79,7 +81,7 @@ export function createVolumeGuard(now: () => number = Date.now) {
     /** Call for every volume reported by the receiver. */
     confirm(value: number) {
       if (last !== null && value !== last) {
-        let steps = Math.round(Math.abs(value - last) / STEP);
+        let steps = Math.round(Math.abs(value - last) / step);
         const direction = value > last ? 1 : -1;
         pending = pending.filter((p) => !(p.direction === direction && steps-- > 0));
       }
