@@ -33,7 +33,9 @@ A remote-control app for Marantz network receivers (reference device: NR1200), s
 * **Test mocks must change state as the real code does:** a mocked controller that never updates its snapshot hides broken UI flows. Run changed flows in the browser too.
 * **Tie a wait to its own request:** replies to one query reach every connection and can arrive late, so anything that waits for a reading (a level before turning a zone on) must accept only the answer to its own request, not any event of that type.
 * **Probe the real device before designing:** the first minutes on the amp showed what the fake had assumed wrongly (`PWON` also turns Zone 2 on, a volume step unmutes, a setting write answers 500). Try each command and its limits on the device, and put the result in `docs/protocol-notes.md`.
-* **Simplify a rule that keeps being patched:** if a rule gets a third review round, write it as one sentence (clear nothing, read once, one at a time) and rebuild it.
+* **Simplify a rule that keeps being patched:** if a rule gets a third review round, write it as one sentence (clear nothing, read once, one at a time) and rebuild it (the Smart Select recall: mute, recall, wait for quiet, ask twice, unmute only if both answers are within the limit).
+* **Check the device's state before calling a test a failure:** a write that "does nothing" may be the amp asleep (standby ignores setup-page writes). Confirm power and state first.
+* **Guard every path that can undo a safety rule:** a volume step also unmutes, so a mute guard on the mute button alone was not enough. List each command that changes the guarded state and cover all of them.
 
 ## 7. Session End
 
