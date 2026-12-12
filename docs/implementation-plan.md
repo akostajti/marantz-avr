@@ -9,7 +9,7 @@
 | 3 iOS | Swift plugin, device build | acceptance table in `requirements.md` | not started |
 | 4 Zones | Zone 2 (built, M1 PR1), speaker A/B | | |
 | 5 Audio | tone, subwoofer, M-DAX, sleep timer, display, ECO, auto standby (built, M1 PR2); Smart Select and speaker A/B open, see protocol-notes | | |
-| 6 Setup | settings the receiver reports | | |
+| 6 Setup | settings the receiver reports: framework and first settings built (M3 PR); more to add from `settings-inventory.md` | | |
 | 7 Media | HEOS now-playing and transport | | |
 | 8 Android | Kotlin plugin | | |
 

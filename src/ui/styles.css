@@ -129,3 +129,8 @@ button:disabled { opacity: 0.5; cursor: default; }
 .segments { display: flex; flex-wrap: wrap; gap: 8px; }
 .segments button { flex: 1 1 4.5rem; min-height: 2.75rem; padding: 0.4rem 0.6rem; }
 .segments button[aria-pressed='true'] { border-color: var(--amber, #d9a050); color: var(--amber, #d9a050); font-weight: 600; }
+.segments.pending { opacity: 0.6; }
+.text-button.back { display: block; margin: 0 0 0.5rem; padding: 0.5rem 0; }
+.setting .label small { display: block; font-size: 0.8rem; opacity: 0.8; }
+.outline.wide.more { margin-top: 1.25rem; }
+.segments button:disabled { opacity: 0.5; }

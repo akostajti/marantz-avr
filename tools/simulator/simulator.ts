@@ -4,6 +4,7 @@ import { createServer as createHttpServer } from 'node:http';
 import { createServer as createTcpServer, type AddressInfo, type Socket } from 'node:net';
 import { ZONE2_SOURCES } from '../../src/core/protocol';
 import { SETTINGS } from '../../src/core/settings';
+import { SETUP_SETTINGS } from '../../src/core/setupSettings';
 import { GET_NETWORK_CONTROL, SET_ALWAYS_ON } from '../../src/core/setup';
 
 const fixture = readFileSync(new URL('./fixtures/Deviceinfo.xml', import.meta.url), 'utf8');
@@ -33,6 +34,9 @@ export async function startSimulator(options: SimOptions = {}) {
     setupLocked: false,
     /** Observed on the NR1200: volume steps by 1, mute only works while on, TV/AUX1/MPLAY/GAME are refused. */
     zone2: { on: false, volume: 16, muted: false, source: 'SAT/CBL' },
+    /** Setup-page settings (as on the NR1200: Dynamic EQ and Dynamic Volume are greyed out while MultEQ is off). */
+    audysseySetUp: true,
+    setup: { multeq: '4', dynamiceq: '2', reflevel: '0', dynvol: '4', lipsync: '1' } as Record<string, string>,
     /** Telnet settings as the receiver reports them: levels as numbers, choices as option codes. */
     settings: { bass: 50, treble: 50, sub: 50, mdax: 'OFF', sleep: 'OFF', dimmer: 'BRI', eco: 'OFF', autostandby: '15M' } as Record<string, number | string>,
   };
@@ -205,6 +209,29 @@ export async function startSimulator(options: SimOptions = {}) {
     if (silent || httpSilent) return;
     if (gone) return void req.socket.destroy();
     httpLog.push(req.url ?? '');
+    const url = new URL(req.url ?? '/', 'http://x');
+    const section = /^\/ajax\/(\w+)\/(get|set)_config$/.exec(url.pathname);
+    if (section && section[1] !== 'network') {
+      const type = Number(url.searchParams.get('type'));
+      if (section[2] === 'set') {
+        if (state.setupLocked) return void res.writeHead(423).end();
+        const m = /^<(\w+)>(\w+)<\/\1>$/.exec(url.searchParams.get('data') ?? '');
+        const setting = m && SETUP_SETTINGS.find((s) => s.section === section[1] && s.type === type && s.write[0] === m[1]);
+        if (!setting || !m) return void res.writeHead(400).end();
+        state.setup[setting.id] = m[2]!;
+        return void res.writeHead(200).end();
+      }
+      if (state.setupLocked) return void res.writeHead(423).end();
+      const off = state.setup.multeq === '4';
+      const body =
+        type === 9
+          ? `<Audyssey><Setup>${state.audysseySetUp ? 1 : 2}</Setup><MultEQ group="3" display="3">${state.setup.multeq}</MultEQ><DynamicEQ display="${off ? 2 : 3}">${state.setup.dynamiceq}</DynamicEQ><ReferenceLevelOffset display="${off ? 1 : 3}">${state.setup.reflevel}</ReferenceLevelOffset><DynamicVolume display="${off ? 2 : 3}">${state.setup.dynvol}</DynamicVolume></Audyssey>`
+          : type === 6
+            ? `<AudioDelay><AutoLipSync>${state.setup.lipsync}</AutoLipSync><Adjust>0</Adjust></AudioDelay>`
+            : null;
+      if (section[1] !== 'audio' || body === null) return void res.writeHead(500).end();
+      return void res.writeHead(200, { 'content-type': 'text/xml' }).end(`<?xml version="1.0" encoding="utf-8"?>${body}`);
+    }
     if (req.url === GET_NETWORK_CONTROL || req.url === SET_ALWAYS_ON) {
       const write = req.url === SET_ALWAYS_ON;
       if (write && state.setupLocked) return void res.writeHead(423).end();

@@ -3,6 +3,7 @@ import { Bonjour } from 'bonjour-service';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { isLanHost } from '../../src/core/net';
 import { GET_NETWORK_CONTROL, SET_ALWAYS_ON, SETUP_PORT } from '../../src/core/setup';
+import { setupRequests } from '../../src/core/setupSettings';
 import { BRIDGE_PORT, type BridgeMessage, type BridgeRequest } from '../../src/transport/bridgeProtocol';
 import { connectTcp, httpGet, localSubnet } from '../../src/transport/node';
 import type { TcpSocket } from '../../src/transport/types';
@@ -13,14 +14,18 @@ const ORIGINS = new Set(['http://127.0.0.1:5173', 'http://localhost:5173']);
 export async function startBridge({ sim = false, port = BRIDGE_PORT } = {}) {
   const simulator: Simulator | null = sim ? await startSimulator() : null;
 
-  /** Only what the app needs: the receiver's capability file, its control port and one setting. */
+  /**
+   * Only what the app needs: the receiver's capability file, its control port, Network Control and the exact
+   * requests of the setup settings list (the controller decides whether a change is allowed).
+   */
+  const SETUP_REQUESTS = setupRequests();
   const allowedHost = (host: string) => (simulator ? host === '127.0.0.1' : isLanHost(host));
   const allowedTcp = (p: number) => (simulator ? p === simulator.telnetPort : p === 23);
   const allowedUrl = (raw: string) => {
     const url = new URL(raw);
     if (!allowedHost(url.hostname)) return false;
     const path = url.pathname + url.search;
-    if (path === GET_NETWORK_CONTROL || path === SET_ALWAYS_ON) {
+    if (path === GET_NETWORK_CONTROL || path === SET_ALWAYS_ON || SETUP_REQUESTS.has(path)) {
       return simulator
         ? url.protocol === 'http:' && Number(url.port) === simulator.httpPort
         : url.protocol === 'https:' && Number(url.port) === SETUP_PORT;

@@ -68,5 +68,8 @@ Live controls (changes the receiver pushes) use telnet; setup-only settings use 
 
 Value meanings come from the receiver's own scripts (for example M-DAX: 1 off, 2 low, 3 medium, 4 high) and are encoded in the catalog code with a test per setting.
 
+## Built so far (receiver settings sheet)
+Auto lip sync (writable), Audyssey MultEQ, Dynamic EQ, Reference level offset and Dynamic Volume (shown read-only on this receiver because the Audyssey measurement was never run; writable on one where it was). Telnet: bass, treble, subwoofer level, M-DAX, sleep timer, display, ECO, auto standby. Everything else in the tables above is still to build, in this order of value: source level and zone names, HDMI/OSD, AirPlay, Smart Select names, speaker levels.
+
 ## Loudness rule for all writes
 The app never writes an absolute loudness value. A write that can make the receiver louder is clamped to the soft ceiling, or is relative and bounded; lowering is always allowed. A Smart Select recall is sent only when the stored volume can be read and is at or below the ceiling. After such a write the volume is read back and shown. Every rule has a test, and is tried on the real receiver with main volume at most 15.
