@@ -22,6 +22,8 @@ const formatVolume = (v: number) => {
 
 export async function startSimulator(options: SimOptions = {}) {
   const state = {
+    /** Front speakers: 'SPA' | 'SPB' | 'A+B'. */
+    speakers: 'SPA',
     power: true,
     zone: true,
     volume: 47,
@@ -35,8 +37,6 @@ export async function startSimulator(options: SimOptions = {}) {
     /** Observed on the NR1200: volume steps by 1, mute only works while on, TV/AUX1/MPLAY/GAME are refused. */
     zone2: { on: false, volume: 16, muted: false, source: 'SAT/CBL' },
     /** Setup-page settings (as on the NR1200: Dynamic EQ and Dynamic Volume are greyed out while MultEQ is off). */
-    /** 'SPA' | 'SPB' | 'A+B' */
-    speakers: 'SPA',
     audysseySetUp: true,
     setup: { multeq: '4', dynamiceq: '2', reflevel: '0', dynvol: '4', lipsync: '1', volumelimit: '1', osdvolume: '1', osdinfo: '1', osdnowplaying: '1' } as Record<string, string>,
     /** Telnet settings as the receiver reports them: levels as numbers, choices as option codes. */
@@ -137,6 +137,13 @@ export async function startSimulator(options: SimOptions = {}) {
       return state.power ? undefined : enterStandby();
     }
     if (!state.power) return;
+    // Observed: a recall changes the source and leaves mute alone; here preset 2 also carries a volume.
+    if (/^MSSMART[1-4]$/.test(command)) {
+      const preset = { 1: { source: 'SAT/CBL' }, 2: { source: 'BD', volume: 80 }, 3: { source: 'CD' }, 4: { source: 'NET' } }[Number(command.slice(7)) as 1 | 2 | 3 | 4];
+      state.source = preset.source;
+      if ('volume' in preset) state.volume = preset.volume as number;
+      return push(`SI${state.source}`, volumeLine());
+    }
     if (command.startsWith('PSFRONT ') && ['SPA', 'SPB', 'A+B'].includes(command.slice(8))) {
       state.speakers = command.slice(8);
       return push(`SSFRSDST ${state.speakers}`, `PSFRONT ${state.speakers}`);

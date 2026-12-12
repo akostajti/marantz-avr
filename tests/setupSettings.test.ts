@@ -201,9 +201,21 @@ describe('volume limit setting', () => {
       // Nested elements: the on-screen display.
       expect(await controller.changeSetup('osdvolume', '2')).toBe('ok');
       expect(amp.state.setup.osdvolume).toBe('2');
+      expect(await controller.changeSetup('osdinfo', '0')).toBe('ok');
+      expect(await controller.changeSetup('osdnowplaying', '2')).toBe('ok');
+      expect(amp.state.setup).toMatchObject({ osdinfo: '0', osdnowplaying: '2', volumelimit: '3' });
     } finally {
       controller.stop();
       await amp.close();
     }
   }, 30_000);
+});
+
+describe('volume limit scale', () => {
+  it('is not offered when the receiver shows volume in dB', () => {
+    const limit = must('volumelimit');
+    const body = '<Volume><Scale>2</Scale><Limit>1</Limit><PowerOnLevel>99</PowerOnLevel><MuteLevel>1</MuteLevel></Volume>';
+    expect(parseSetupValue(limit, body)).toMatchObject({ access: 'read-only' });
+    expect(parseSetupValue(limit, body.replace('<Scale>2', '<Scale>1'))).toEqual({ value: '1', access: 'edit' });
+  });
 });

@@ -47,6 +47,9 @@
 - Audyssey (`audio`, type 9): while `<Setup>` is 2 (measurement never run) a change answers 500 and nothing changes; Dynamic EQ and Dynamic Volume are also marked `display="2"` (greyed out). The app shows these rows read-only with that reason.
 - Elements carry `display`: 1 not available (hidden), 2 greyed out (read-only), 3 selectable.
 
+## Smart Select (observed 2026-12-12)
+- `MSSMART1`..`MSSMART4` recall a preset; `MSSMART ?` answers the last one. A recall pushes a block of state (source, Audyssey, delay, `MVMAX`...). On this amp, with the amp muted, all four presets left the volume at 11.5 and mute on; they changed only the source. A preset may still carry a volume, so the app mutes first, recalls, reads the volume, and unmutes only within its limit.
+
 ## Setup pages in standby (observed 2026-12-12)
 - In standby (it went there by itself after 15 minutes idle) a setup-page write answers 200 or 500 and changes nothing. The app refuses setup changes while the main zone is off, for this reason; an earlier speaker test in standby wrongly looked like "no effect".
 - Written and read back with the amp on, then restored: `audio` type 7 `<Limit>` (1 Off, 2 60, 3 70, 4 80), `video` type 7 on-screen display (`<OnScreenDisplay><Volume>` 1 Bottom, 2 Top, 3 Off; `<Info>` 0/1; `<NowPlaying>` 1 Always on, 2 Auto off), `speakers` type 8.

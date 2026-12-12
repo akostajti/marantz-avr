@@ -31,6 +31,11 @@ export interface Snapshot {
 const STORAGE_DEVICE = 'device';
 const STORAGE_CEILING = 'ceiling';
 const ZONE2_READ_MS = 1500;
+const SMART_MUTE_MS = 1500;
+const SMART_SETTLE_MS = 1500;
+const SMART_READ_MS = 2000;
+const SPEAKER_READ_TRIES = 6;
+const SPEAKER_READ_GAP_MS = 3000;
 
 function loadDevice(storage: Storage): Device | null {
   try {
@@ -76,6 +81,11 @@ export function createController(
   let settingsApplied = 0;
   let setupIssued = 0;
   let setupApplied = 0;
+  /** Counts volume reports from the receiver, to tell a fresh one from one already seen. */
+  let volumeReports = 0;
+  let smartSelecting = false;
+  /** True from the first speaker read until it has succeeded or given up. */
+  let speakersReading = false;
   let setupChanging: Promise<SetupResult | 'unavailable'> | null = null;
   /** Changes whenever the connection does, so that a delayed command is not sent into a later one. */
   let session = 0;
@@ -172,16 +182,76 @@ export function createController(
     return result;
   }
 
+  /** Resolves true when the condition holds (checked on every change), false after the time. */
+  function waitFor(predicate: () => boolean, ms: number): Promise<boolean> {
+    return new Promise((resolve) => {
+      if (predicate()) return resolve(true);
+      const finish = (ok: boolean) => {
+        clearTimeout(timer);
+        listeners.delete(check);
+        resolve(ok);
+      };
+      const check = () => predicate() && finish(true);
+      const timer = setTimeout(() => finish(false), ms);
+      listeners.add(check);
+    });
+  }
+
+  /**
+   * A Smart Select preset may carry a volume. So the receiver is muted first, the preset is recalled, and the
+   * volume is read: only a level within the limit is unmuted again. Tried on the NR1200 (mute stayed on and the
+   * volume unchanged for all four presets). Anything unconfirmed stays muted.
+   */
+  async function recallSmartSelect(n: number): Promise<'restored' | 'muted-loud' | 'muted-unconfirmed' | 'unavailable'> {
+    if (!Number.isInteger(n) || n < 1 || n > 4 || smartSelecting) return 'unavailable';
+    if (snapshot.link !== 'connected' || isStandby(snapshot.amp) || snapshot.amp.muted === null) return 'unavailable';
+    smartSelecting = true;
+    const mine = session;
+    const still = () => mine === session && snapshot.link === 'connected';
+    try {
+      const wasMuted = snapshot.amp.muted;
+      if (!wasMuted) {
+        if (!command('MUON') || !(await waitFor(() => snapshot.amp.muted === true, SMART_MUTE_MS)) || !still()) return 'unavailable';
+      }
+      if (!command(`MSSMART${n}`)) return 'muted-unconfirmed';
+      // The receiver sends a block of state after a recall; read the level once that has settled.
+      await new Promise((done) => setTimeout(done, SMART_SETTLE_MS));
+      if (!still()) return 'muted-unconfirmed';
+      const seen = volumeReports;
+      command('MV?');
+      command('MU?');
+      if (!(await waitFor(() => volumeReports > seen, SMART_READ_MS)) || !still()) return 'muted-unconfirmed';
+      const volume = snapshot.amp.volume;
+      if (volume === null || volume > snapshot.ceiling) {
+        // Muted again whatever the preset did.
+        if (snapshot.amp.muted !== true) command('MUON');
+        return 'muted-loud';
+      }
+      if (!wasMuted && snapshot.amp.muted === true) command('MUOFF');
+      return 'restored';
+    } finally {
+      smartSelecting = false;
+    }
+  }
+
   /** The receiver cannot be asked over telnet which speakers are on: read the setup page once per connection. */
-  async function readSpeakers(): Promise<void> {
+  async function readSpeakers(attempt = 1): Promise<void> {
     const target = device;
-    if (!target) return;
+    if (!target || (attempt === 1 && speakersReading)) return;
+    speakersReading = true;
     const mine = epoch;
     const page = await readSetupPage(transport, target, SPEAKER_SETTING);
-    if (mine !== epoch || page?.status !== 200 || snapshot.amp.speakers !== null) return;
-    const value = parseSetupValue(SPEAKER_SETTING, page.body);
+    // Not the receiver asked, or the connection changed meanwhile: nothing learned.
+    if (mine !== epoch || device?.mac !== target.mac || snapshot.amp.speakers !== null) return void (speakersReading = false);
+    const value = page?.status === 200 ? parseSetupValue(SPEAKER_SETTING, page.body) : null;
     const code = value && SPEAKER_CODES[value.value as keyof typeof SPEAKER_CODES];
-    if (code) update({ amp: { ...snapshot.amp, speakers: code } });
+    if (code) {
+      speakersReading = false;
+      return void update({ amp: { ...snapshot.amp, speakers: code } });
+    }
+    // The receiver may be busy or just waking: try again a few times.
+    if (attempt < SPEAKER_READ_TRIES) setTimeout(() => void readSpeakers(attempt + 1), SPEAKER_READ_GAP_MS);
+    else speakersReading = false;
   }
 
   /** False if the receiver could not be asked or gave no usable answer. */
@@ -231,6 +301,7 @@ export function createController(
             update({ link: status, devices: [...found.values()] });
             void refreshSettings();
             if (snapshot.setup.loaded) void refreshSetup();
+            speakersReading = false;
             void readSpeakers();
           } else {
             // A stale level must never be used for a ceiling check after reconnecting.
@@ -244,12 +315,16 @@ export function createController(
         },
         event(event) {
           if (mine !== epoch) return;
-          if (event.type === 'volume') guard.confirm(event.value);
+          if (event.type === 'volume') {
+            guard.confirm(event.value);
+            volumeReports++;
+          }
           if (event.type === 'zone2Volume') {
             zone2Guard.confirm(event.value);
             zone2Fresh?.();
           }
           // Zone 2 may have changed while the receiver was in standby.
+          if (event.type === 'power' && event.on && snapshot.amp.speakers === null) void readSpeakers();
           if (event.type === 'power' && event.on && snapshot.amp.power === false && (device?.zones ?? 1) >= 2) {
             zone2Guard.reset();
             connection?.send('Z2?');
@@ -439,6 +514,7 @@ export function createController(
     toggleMute: () => snapshot.amp.muted !== null && control(snapshot.amp.muted ? 'MUOFF' : 'MUON'),
     setPower: (on: boolean) => command(on ? 'ZMON' : 'ZMOFF'),
     setSource: (code: string) => snapshot.inputs.some((i) => i.code === code) && control(`SI${code}`),
+    recallSmartSelect,
     setSpeakers: (code: string) => ['SPA', 'SPB', 'A+B'].includes(code) && control(`PSFRONT ${code}`),
     setSoundMode: (code: string) => /^[A-Z ]{1,20}$/.test(code) && control(`MS${code}`),
     selectDevice: choose,

@@ -7,13 +7,14 @@ import { ARM_MS, type StepResult } from '../core/volume';
 import { DeviceSheet } from './DeviceSheet';
 import { REPEAT_MS, useAfter, useController } from './hooks';
 import { Options, Sheet } from './Sheet';
+import { SmartSelectSheet } from './SmartSelectSheet';
 import { SettingsSheet } from './SettingsSheet';
 import { SetupSheet } from './SetupSheet';
 import { TurnOffSheet } from './TurnOffSheet';
 import { Zone2Sheet } from './Zone2Sheet';
 import { VolumeKeys } from './VolumeKeys';
 
-type OpenSheet = 'device' | 'source' | 'sound' | 'speakers' | 'extras' | 'setup' | 'zone2' | 'off' | 'off-unknown' | null;
+type OpenSheet = 'device' | 'source' | 'sound' | 'speakers' | 'smart' | 'extras' | 'setup' | 'zone2' | 'off' | 'off-unknown' | null;
 const HELP_AFTER_MS = 15_000;
 
 const soundLabel = (mode: string | null) =>
@@ -287,8 +288,12 @@ export function App({ controller }: { controller: Controller }) {
                 {connected ? soundLabel(amp.soundMode) : '—'}
               </button>
             </div>
+            <button type="button" className="zone2-button" onClick={() => setSheet('smart')} aria-haspopup="dialog">
+              <small>Smart Select</small>
+              Recall a saved setup
+            </button>
             {amp.speakers !== null && (
-              <button type="button" className="zone2-button" onClick={() => setSheet('speakers')} aria-haspopup="dialog">
+              <button type="button" className="zone2-button" disabled={!connected || standby} onClick={() => setSheet('speakers')} aria-haspopup="dialog">
                 <small>Speakers</small>
                 {SPEAKER_CHOICES.find((s) => s.code === amp.speakers)?.label ?? '—'}
               </button>
@@ -320,6 +325,7 @@ export function App({ controller }: { controller: Controller }) {
           />
         </Sheet>
       )}
+      {sheet === 'smart' && <SmartSelectSheet controller={controller} snapshot={snapshot} onClose={() => setSheet(null)} />}
       {sheet === 'speakers' && (
         <Sheet title="Speakers" onClose={() => setSheet(null)}>
           <Options

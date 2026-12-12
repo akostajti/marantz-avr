@@ -35,6 +35,9 @@ const onOff = [
 /** Setup 1 = the Audyssey measurement was done. Without it the receiver answers 500 to a change (2026-12-12). */
 const AUDYSSEY_SET_UP = { read: ['Audyssey', 'Setup'], value: '1', reason: 'Room correction (Audyssey) has not been set up on this receiver.' } as const;
 
+/** Scale 1 is the 0-98 scale; in dB (2) the limit options mean other levels, so they are not offered. */
+const VOLUME_IN_STEPS = { read: ['Volume', 'Scale'], value: '1', reason: 'This receiver shows volume in dB, so its limit cannot be compared with the app limit.' } as const;
+
 export const SETUP_SETTINGS: readonly SetupSetting[] = [
   {
     id: 'multeq', group: 'Audio', label: 'Audyssey MultEQ', help: 'Room correction', section: 'audio', type: 9,
@@ -65,7 +68,7 @@ export const SETUP_SETTINGS: readonly SetupSetting[] = [
   { id: 'lipsync', group: 'Audio', label: 'Auto lip sync', help: 'Matches sound to the TV picture', section: 'audio', type: 6, read: ['AudioDelay', 'AutoLipSync'], write: ['AutoLipSync'], options: onOff },
   {
     id: 'volumelimit', group: 'Audio', label: 'Receiver volume limit', help: 'The receiver itself stops here', section: 'audio', type: 7,
-    read: ['Volume', 'Limit'], write: ['Limit'],
+    read: ['Volume', 'Limit'], write: ['Limit'], needs: VOLUME_IN_STEPS,
     options: [
       { value: '2', label: '60', cap: 60 },
       { value: '3', label: '70', cap: 70 },
