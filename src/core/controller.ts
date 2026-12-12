@@ -25,7 +25,7 @@ export interface Snapshot {
   /** Null until read. Kept while disconnected, to explain why a receiver in standby is gone. */
   networkControl: NetworkControl | null;
   /** Settings of the receiver's setup pages; read when the settings sheet opens. */
-  setup: { values: Record<string, SetupValue>; locked: boolean; loaded: boolean };
+  setup: { values: Record<string, SetupValue>; locked: boolean; loaded: boolean; failed: boolean };
 }
 
 const STORAGE_DEVICE = 'device';
@@ -74,6 +74,8 @@ export function createController(
   /** Order of settings reads and changes: an answer older than the one already applied is dropped. */
   let settingsIssued = 0;
   let settingsApplied = 0;
+  let setupIssued = 0;
+  let setupApplied = 0;
   /** Changes whenever the connection does, so that a delayed command is not sent into a later one. */
   let session = 0;
   /** Whether the current receiver has answered since it was chosen. */
@@ -92,7 +94,7 @@ export function createController(
     ceiling: storedCeiling >= 30 && storedCeiling <= 98 ? storedCeiling : DEFAULT_CEILING,
     browseError: null,
     networkControl: null,
-    setup: { values: {}, locked: false, loaded: false },
+    setup: { values: {}, locked: false, loaded: false, failed: false },
   };
 
   function update(patch: Partial<Snapshot>) {
@@ -108,6 +110,41 @@ export function createController(
     connection = null;
     guard.reset();
     zone2Guard.reset();
+  }
+
+  /**
+   * Reads every listed setting (one request per page). A page that cannot be read keeps what was known
+   * about its settings, and an answer older than one already applied is dropped.
+   */
+  async function refreshSetup(): Promise<void> {
+    const target = device;
+    if (!target || snapshot.link !== 'connected') return;
+    const mine = epoch;
+    const seq = ++setupIssued;
+    const before = snapshot.setup.values;
+    const values: Record<string, SetupValue> = {};
+    let locked = false;
+    let failed = false;
+    const pages = new Map<string, { status: number; body: string } | null>();
+    for (const setting of SETUP_SETTINGS) {
+      const key = getPath(setting);
+      if (!pages.has(key)) pages.set(key, await readSetupPage(transport, target, setting));
+      const page = pages.get(key);
+      if (mine !== epoch) return;
+      if (page?.status === 423) {
+        locked = true;
+      } else if (page?.status !== 200) {
+        failed = true;
+        const known = before[setting.id];
+        if (known) values[setting.id] = known;
+      } else {
+        const value = parseSetupValue(setting, page.body);
+        if (value) values[setting.id] = value;
+      }
+    }
+    if (seq < setupApplied) return;
+    setupApplied = seq;
+    update({ setup: { values, locked, loaded: true, failed } });
   }
 
   /** False if the receiver could not be asked or gave no usable answer. */
@@ -156,6 +193,7 @@ export function createController(
             found.set(device!.mac, device!);
             update({ link: status, devices: [...found.values()] });
             void refreshSettings();
+            if (snapshot.setup.loaded) void refreshSetup();
           } else {
             // A stale level must never be used for a ceiling check after reconnecting.
             guard.reset();
@@ -197,7 +235,7 @@ export function createController(
     remember(next);
     if (same && snapshot.link === 'connected') return;
     if (changed) hadLink = false;
-    if (changed) update({ amp: emptyState(), link: 'searching', device: next, networkControl: null, setup: { values: {}, locked: false, loaded: false } });
+    if (changed) update({ amp: emptyState(), link: 'searching', device: next, networkControl: null, setup: { values: {}, locked: false, loaded: false, failed: false } });
     link();
   }
 
@@ -366,28 +404,7 @@ export function createController(
     setSoundMode: (code: string) => /^[A-Z ]{1,20}$/.test(code) && control(`MS${code}`),
     selectDevice: choose,
 
-    /** Reads every listed setting (one request per page). Values stay while it runs. */
-    async refreshSetup(): Promise<void> {
-      const target = device;
-      if (!target || snapshot.link !== 'connected') return;
-      const mine = epoch;
-      const values: Record<string, SetupValue> = {};
-      let locked = false;
-      const pages = new Map<string, { status: number; body: string } | null>();
-      for (const setting of SETUP_SETTINGS) {
-        const key = getPath(setting);
-        if (!pages.has(key)) pages.set(key, await readSetupPage(transport, target, setting));
-        const page = pages.get(key);
-        if (mine !== epoch) return;
-        if (page?.status === 423) {
-          locked = true;
-          continue;
-        }
-        const value = page?.status === 200 ? parseSetupValue(setting, page.body) : null;
-        if (value) values[setting.id] = value;
-      }
-      update({ setup: { values, locked, loaded: true } });
-    },
+    refreshSetup,
 
     /**
      * Changes one listed setting. Only while the main zone is on, only on the receiver that was chosen, and
@@ -405,8 +422,10 @@ export function createController(
       if (device?.mac !== target.mac) return result;
       if (result === 'locked') update({ setup: { ...snapshot.setup, locked: true } });
       if (result === 'ok') update({ setup: { ...snapshot.setup, values: { ...snapshot.setup.values, [id]: { value, access: 'edit' } } } });
+      // The write is newer than any read still in flight.
+      setupApplied = ++setupIssued;
       // The page may show other settings differently now (for example Dynamic EQ with MultEQ off).
-      if (result !== 'locked') void this.refreshSetup();
+      if (result !== 'locked') void refreshSetup();
       return result;
     },
     refreshSettings,

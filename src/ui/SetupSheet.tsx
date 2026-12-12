@@ -4,17 +4,24 @@ import { SETUP_SETTINGS } from '../core/setupSettings';
 import { isStandby } from '../core/state';
 import { Sheet } from './Sheet';
 
+const RETRY_MS = 3000;
+
 /** Settings from the receiver's own setup pages. Read when opened; a change is confirmed by reading it back. */
 export function SetupSheet({ controller, snapshot, onBack, onClose }: { controller: Controller; snapshot: Snapshot; onBack(): void; onClose(): void }) {
-  const { values, locked, loaded } = snapshot.setup;
+  const { values, locked, loaded, failed: unreadable } = snapshot.setup;
+  const { link } = snapshot;
   const standby = isStandby(snapshot.amp);
   /** The setting being changed, so that its row shows the new value dimmed until the receiver confirms it. */
   const [pending, setPending] = useState<{ id: string; value: string } | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
 
+  // Reads when opened, again when the link is back, and again a little later if a page could not be read.
   useEffect(() => {
-    void controller.refreshSetup();
-  }, [controller]);
+    if (link !== 'connected') return;
+    if (loaded && !unreadable) return;
+    const timer = setTimeout(() => void controller.refreshSetup(), loaded ? RETRY_MS : 0);
+    return () => clearTimeout(timer);
+  }, [controller, link, loaded, unreadable]);
 
   async function change(id: string, value: string) {
     setFailed(null);
@@ -37,9 +44,13 @@ export function SetupSheet({ controller, snapshot, onBack, onClose }: { controll
           : standby
             ? 'Receiver in standby. Settings can be read, not changed.'
             : !loaded
-              ? 'Reading…'
+              ? link === 'connected'
+                ? 'Reading…'
+                : 'Waiting for the receiver…'
               : shown.length === 0
-                ? 'This receiver does not report any of these settings.'
+                ? unreadable
+                  ? 'Could not read the settings yet. Trying again.'
+                  : 'This receiver does not report any of these settings.'
                 : ''}
       </p>
       {groups.map((group) => (

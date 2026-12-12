@@ -14,7 +14,10 @@ const ORIGINS = new Set(['http://127.0.0.1:5173', 'http://localhost:5173']);
 export async function startBridge({ sim = false, port = BRIDGE_PORT } = {}) {
   const simulator: Simulator | null = sim ? await startSimulator() : null;
 
-  /** Only what the app needs: the receiver's capability file, its control port and one setting. */
+  /**
+   * Only what the app needs: the receiver's capability file, its control port, Network Control and the exact
+   * requests of the setup settings list (the controller decides whether a change is allowed).
+   */
   const SETUP_REQUESTS = setupRequests();
   const allowedHost = (host: string) => (simulator ? host === '127.0.0.1' : isLanHost(host));
   const allowedTcp = (p: number) => (simulator ? p === simulator.telnetPort : p === 23);

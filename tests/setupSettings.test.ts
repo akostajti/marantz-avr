@@ -136,3 +136,35 @@ describe('setup settings against the fake receiver', () => {
     expect(await controller.changeSetup('multeq', '3')).toBe('unavailable');
   });
 });
+
+describe('setup reads that fail', () => {
+  it('keeps what was known when a page cannot be read, and says nothing is missing only when it was answered', async () => {
+    const amp = await startSimulator();
+    const controller = createController(
+      nodeTransport((_t, onService) => {
+        queueMicrotask(() => onService({ name: 'Fake', type: '_airplay._tcp', host: amp.host, httpPort: amp.httpPort, telnetPort: amp.telnetPort, setupPort: amp.httpPort }));
+        return () => {};
+      }),
+      { get: () => null, set() {} },
+      { allowLoopback: true, timing, verifyTimeoutMs: 200, sweepAfterMs: 60_000 },
+    );
+    try {
+      controller.start();
+      const end = Date.now() + 3000;
+      while (controller.getSnapshot().link !== 'connected') {
+        if (Date.now() > end) throw new Error('not connected');
+        await new Promise((r) => setTimeout(r, 10));
+      }
+      await controller.refreshSetup();
+      expect(controller.getSnapshot().setup.values.lipsync?.value).toBe('1');
+      amp.setHttpSilent(true);
+      await controller.refreshSetup();
+      const after = controller.getSnapshot().setup;
+      expect(after.failed).toBe(true);
+      expect(after.values.lipsync?.value).toBe('1');
+    } finally {
+      controller.stop();
+      await amp.close();
+    }
+  }, 30_000);
+});
