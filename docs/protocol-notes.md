@@ -41,6 +41,12 @@
 - Speaker A/B: the capability XML lists `SpeakerAB`, but `AppCommand.xml` answers an empty `<rx>` for every command tried, and no telnet command was found. Not built.
 - Smart Select: `MSSMART?` answers `MSSMART0`; recall stores a volume, so it is not built until the loudness rule can be tested.
 
+## Setup pages: writes (observed 2026-12-12)
+- A write is `GET /ajax/<section>/set_config?type=<n>&data=<Tag>value</Tag>` with the tags the page script uses (for Audyssey: `<MultEQ>3</MultEQ>`, no outer element). It answers 200 with an empty body; the new value shows in the next read.
+- Auto lip sync (`audio`, type 6, `<AutoLipSync>1|2</AutoLipSync>`): changed from the app and read back.
+- Audyssey (`audio`, type 9): while `<Setup>` is 2 (measurement never run) a change answers 500 and nothing changes; Dynamic EQ and Dynamic Volume are also marked `display="2"` (greyed out). The app shows these rows read-only with that reason.
+- Elements carry `display`: 1 not available (hidden), 2 greyed out (read-only), 3 selectable.
+
 ## Still assumed
 | Assumption | Where it matters |
 |---|---|

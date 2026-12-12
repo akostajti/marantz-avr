@@ -3,7 +3,7 @@ import { formatDb, SETTINGS, type Choice, type Stepper } from '../core/settings'
 import { Sheet } from './Sheet';
 
 /** Tone, subwoofer, M-DAX, sleep timer and the receiver's display and standby behaviour. */
-export function SettingsSheet({ controller, snapshot, onClose }: { controller: Controller; snapshot: Snapshot; onClose(): void }) {
+export function SettingsSheet({ controller, snapshot, onMore, onClose }: { controller: Controller; snapshot: Snapshot; onMore(): void; onClose(): void }) {
   const { settings } = snapshot.amp;
   const steppers = SETTINGS.filter((s): s is Stepper => s.kind === 'stepper');
   const choices = SETTINGS.filter((s): s is Choice => s.kind === 'choice');
@@ -38,6 +38,9 @@ export function SettingsSheet({ controller, snapshot, onClose }: { controller: C
           </div>
         </div>
       ))}
+      <button type="button" className="outline wide more" onClick={onMore}>
+        More receiver settings
+      </button>
     </Sheet>
   );
 }

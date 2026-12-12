@@ -4,6 +4,7 @@
  */
 import type { Transport } from '../transport/types';
 import type { Device } from './discovery';
+import { getPath, parseSetupValue, setPath, type SetupSetting, type SetupValue } from './setupSettings';
 
 export type NetworkControl = 'always-on' | 'off-in-standby';
 /** 'locked': Setup Lock is on at the receiver. */
@@ -46,6 +47,47 @@ export async function setAlwaysOn(transport: Transport, device: Device): Promise
   // The receiver may be busy for a moment after a change.
   for (let attempt = 1; ; attempt++) {
     if ((await readNetworkControl(transport, device)) === 'always-on') return 'ok';
+    if (attempt === READ_BACK_TRIES) return 'failed';
+    await new Promise((done) => setTimeout(done, READ_BACK_GAP_MS));
+  }
+}
+
+/** Result of reading the receiver's page that holds a setting. */
+export type SetupRead = { status: 'ok'; value: SetupValue | null } | { status: 'locked' | 'failed' };
+
+export async function readSetupSetting(transport: Transport, device: Device, setting: SetupSetting, body?: string): Promise<SetupRead> {
+  try {
+    const answer = body === undefined ? await transport.httpGet(base(device) + getPath(setting), READ_TIMEOUT_MS) : { status: 200, body };
+    if (answer.status === HTTP_LOCKED) return { status: 'locked' };
+    if (answer.status !== 200) return { status: 'failed' };
+    return { status: 'ok', value: parseSetupValue(setting, answer.body) };
+  } catch {
+    return { status: 'failed' };
+  }
+}
+
+/** Raw read of one page (shared by every setting on it). Null if it could not be read. */
+export async function readSetupPage(transport: Transport, device: Device, setting: SetupSetting): Promise<{ status: number; body: string } | null> {
+  try {
+    return await transport.httpGet(base(device) + getPath(setting), READ_TIMEOUT_MS);
+  } catch {
+    return null;
+  }
+}
+
+/** Writes one value of the fixed list, then reads it back: 'ok' only if the receiver now holds it. */
+export async function writeSetupSetting(transport: Transport, device: Device, setting: SetupSetting, value: string): Promise<SetupResult> {
+  if (!setting.options.some((o) => o.value === value)) return 'failed';
+  try {
+    const { status } = await transport.httpGet(base(device) + setPath(setting, value), WRITE_TIMEOUT_MS);
+    if (status === HTTP_LOCKED) return 'locked';
+    if (status !== 200) return 'failed';
+  } catch {
+    // The answer can get lost while the receiver applies the setting; reading it back decides.
+  }
+  for (let attempt = 1; ; attempt++) {
+    const read = await readSetupSetting(transport, device, setting);
+    if (read.status === 'ok' && read.value?.value === value) return 'ok';
     if (attempt === READ_BACK_TRIES) return 'failed';
     await new Promise((done) => setTimeout(done, READ_BACK_GAP_MS));
   }

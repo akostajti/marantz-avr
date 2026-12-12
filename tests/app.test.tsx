@@ -16,6 +16,7 @@ const snapshot: Snapshot = {
   ceiling: 60,
   browseError: null,
   networkControl: null,
+  setup: { values: {}, locked: false, loaded: false },
 };
 
 describe('arrow keys on the volume reading', () => {

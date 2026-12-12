@@ -1,7 +1,8 @@
 import type { BrowseError, Transport } from '../transport/types';
 import { connect, DEFAULT_TIMING, type Connection, type LinkStatus, type Timing } from './connection';
 import { DEFAULT_HTTP_PORT, DEFAULT_TELNET_PORT, discover, verify, type Device, type DiscoveryOptions } from './discovery';
-import { readNetworkControl, setAlwaysOn, type NetworkControl, type SetupResult } from './setup';
+import { readNetworkControl, readSetupPage, setAlwaysOn, writeSetupSetting, type NetworkControl, type SetupResult } from './setup';
+import { parseSetupValue, SETUP_SETTINGS, settingByKey, getPath, type SetupValue } from './setupSettings';
 import { ZONE2_SOURCES } from './protocol';
 import { settingById } from './settings';
 import { emptyState, emptyZone2, inputs, isStandby, reduce, type AmpState, type Input } from './state';
@@ -23,6 +24,8 @@ export interface Snapshot {
   browseError: BrowseError | null;
   /** Null until read. Kept while disconnected, to explain why a receiver in standby is gone. */
   networkControl: NetworkControl | null;
+  /** Settings of the receiver's setup pages; read when the settings sheet opens. */
+  setup: { values: Record<string, SetupValue>; locked: boolean; loaded: boolean };
 }
 
 const STORAGE_DEVICE = 'device';
@@ -89,6 +92,7 @@ export function createController(
     ceiling: storedCeiling >= 30 && storedCeiling <= 98 ? storedCeiling : DEFAULT_CEILING,
     browseError: null,
     networkControl: null,
+    setup: { values: {}, locked: false, loaded: false },
   };
 
   function update(patch: Partial<Snapshot>) {
@@ -193,7 +197,7 @@ export function createController(
     remember(next);
     if (same && snapshot.link === 'connected') return;
     if (changed) hadLink = false;
-    if (changed) update({ amp: emptyState(), link: 'searching', device: next, networkControl: null });
+    if (changed) update({ amp: emptyState(), link: 'searching', device: next, networkControl: null, setup: { values: {}, locked: false, loaded: false } });
     link();
   }
 
@@ -361,6 +365,50 @@ export function createController(
     setSource: (code: string) => snapshot.inputs.some((i) => i.code === code) && control(`SI${code}`),
     setSoundMode: (code: string) => /^[A-Z ]{1,20}$/.test(code) && control(`MS${code}`),
     selectDevice: choose,
+
+    /** Reads every listed setting (one request per page). Values stay while it runs. */
+    async refreshSetup(): Promise<void> {
+      const target = device;
+      if (!target || snapshot.link !== 'connected') return;
+      const mine = epoch;
+      const values: Record<string, SetupValue> = {};
+      let locked = false;
+      const pages = new Map<string, { status: number; body: string } | null>();
+      for (const setting of SETUP_SETTINGS) {
+        const key = getPath(setting);
+        if (!pages.has(key)) pages.set(key, await readSetupPage(transport, target, setting));
+        const page = pages.get(key);
+        if (mine !== epoch) return;
+        if (page?.status === 423) {
+          locked = true;
+          continue;
+        }
+        const value = page?.status === 200 ? parseSetupValue(setting, page.body) : null;
+        if (value) values[setting.id] = value;
+      }
+      update({ setup: { values, locked, loaded: true } });
+    },
+
+    /**
+     * Changes one listed setting. Only while the main zone is on, only on the receiver that was chosen, and
+     * only a value the list offers. 'unavailable' if nothing was sent.
+     */
+    async changeSetup(id: string, value: string): Promise<SetupResult | 'unavailable'> {
+      const target = device;
+      const setting = settingByKey(id);
+      const current = snapshot.setup.values[id];
+      if (!target || !setting || snapshot.link !== 'connected' || isStandby(snapshot.amp)) return 'unavailable';
+      if (snapshot.setup.locked || current?.access !== 'edit' || !setting.options.some((o) => o.value === value)) return 'unavailable';
+      const checked = await verify(transport, target, options);
+      if (checked?.mac !== target.mac || device?.mac !== target.mac) return 'unavailable';
+      const result = await writeSetupSetting(transport, target, setting, value);
+      if (device?.mac !== target.mac) return result;
+      if (result === 'locked') update({ setup: { ...snapshot.setup, locked: true } });
+      if (result === 'ok') update({ setup: { ...snapshot.setup, values: { ...snapshot.setup.values, [id]: { value, access: 'edit' } } } });
+      // The page may show other settings differently now (for example Dynamic EQ with MultEQ off).
+      if (result !== 'locked') void this.refreshSetup();
+      return result;
+    },
     refreshSettings,
 
     /** While the list is shown, the network is searched for other receivers too. */
