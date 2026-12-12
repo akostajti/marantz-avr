@@ -173,3 +173,12 @@ describe('Zone 2 turn-on safety', () => {
     expect(amp.log).toEqual([]);
   });
 });
+
+describe('Zone 2 turn-on failures', () => {
+  it('does not turn Zone 2 on when the receiver does not answer the read', async () => {
+    const { amp, c } = await connected();
+    amp.setSilent(true);
+    expect(await c.setZone2Power(true)).toBe('unavailable');
+    expect(amp.state.zone2.on).toBe(false);
+  });
+});

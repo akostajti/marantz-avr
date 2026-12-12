@@ -250,21 +250,20 @@ export function createController(
   }
 
   /**
-   * The level can have been changed at the receiver while Zone 2 was off. The stored level is dropped, and
-   * Zone 2 is only turned on after a level has been reported anew and is within the limit.
+   * The level can have been changed at the receiver while Zone 2 was off. Zone 2 is only turned on after
+   * a level has been reported anew (the answer to this read) and is within the limit.
    */
   async function turnZone2On(): Promise<'sent' | 'loud' | 'unavailable'> {
     const mine = session;
-    update({ amp: { ...snapshot.amp, zone2: { ...snapshot.amp.zone2, volume: null } } });
-    const answered = new Promise<boolean>((resolve) => {
+    // Replies arrive asynchronously, so the waiter can be set up after sending.
+    if (!command('Z2?')) return 'unavailable';
+    const ok = await new Promise<boolean>((resolve) => {
       const timer = setTimeout(() => resolve(false), ZONE2_READ_MS);
       zone2Fresh = () => {
         clearTimeout(timer);
         resolve(true);
       };
     });
-    const asked = command('Z2?');
-    const ok = asked && (await answered);
     zone2Fresh = null;
     if (!ok || mine !== session || !zone2Reachable()) return 'unavailable';
     const { volume } = snapshot.amp.zone2;

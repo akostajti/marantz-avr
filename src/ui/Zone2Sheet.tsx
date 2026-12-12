@@ -3,11 +3,11 @@ import type { Controller, Snapshot } from '../core/controller';
 import { ZONE2_SOURCES } from '../core/protocol';
 import { inputName } from '../core/state';
 import type { StepResult } from '../core/volume';
+import { Options, Sheet } from './Sheet';
+import { VolumeKeys } from './VolumeKeys';
 
 /** Long enough to read why Zone 2 did not turn on. */
 const HINT_MS = 8000;
-import { Options, Sheet } from './Sheet';
-import { VolumeKeys } from './VolumeKeys';
 
 /** Zone 2: its own power, volume (step 1) and source. It stays usable while the main zone is off. */
 export function Zone2Sheet({ controller, snapshot, onClose }: { controller: Controller; snapshot: Snapshot; onClose(): void }) {
@@ -32,7 +32,7 @@ export function Zone2Sheet({ controller, snapshot, onClose }: { controller: Cont
 
   async function power(on: boolean) {
     const result = await controller.setZone2Power(on);
-    if (result === 'loud') setHint(`Zone 2 was left at ${zone.volume}, above your limit of ${ceiling}. Lower it on the receiver or raise the limit.`);
+    if (result === 'loud') setHint(`Zone 2 was left at ${controller.getSnapshot().amp.zone2.volume}, above your limit of ${ceiling}. Lower it on the receiver or raise the limit.`);
     else if (result === 'unavailable') setHint('Could not reach Zone 2.');
     else setHint(null);
   }
