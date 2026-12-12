@@ -72,7 +72,7 @@ describe('Zone 2 against the fake receiver', () => {
   it('turns on, steps by one, unmutes with a step, and changes source', async () => {
     const { amp, c } = await connected();
     expect(c.stepZone2Volume(1)).toBe('unavailable'); // off
-    expect(c.setZone2Power(true)).toBe('sent');
+    expect(await c.setZone2Power(true)).toBe('sent');
     await until(c, (s) => s.amp.zone2.on === true);
     expect(c.toggleZone2Mute()).toBe(true);
     await until(c, (s) => s.amp.zone2.muted === true);
@@ -82,22 +82,22 @@ describe('Zone 2 against the fake receiver', () => {
     expect(c.setZone2Source('CD')).toBe(true);
     await until(c, (s) => s.amp.zone2.source === 'CD');
     expect(amp.log).not.toContain('Z2TV');
-    expect(c.setZone2Power(false)).toBe('sent');
+    expect(await c.setZone2Power(false)).toBe('sent');
     await until(c, (s) => s.amp.zone2.on === false);
   });
 
   it('does not turn Zone 2 on when it was left louder than the limit', async () => {
     const { amp, c } = await connected((s) => (s.state.zone2.volume = 70));
     amp.log.length = 0;
-    expect(c.setZone2Power(true)).toBe('loud');
-    expect(amp.log).toEqual([]);
+    expect(await c.setZone2Power(true)).toBe('loud');
+    expect(amp.log).not.toContain('Z2ON');
     c.setCeiling(80);
-    expect(c.setZone2Power(true)).toBe('sent');
+    expect(await c.setZone2Power(true)).toBe('sent');
   });
 
   it('stops at the limit like the main zone, and goes on with a separate tap', async () => {
     const { amp, c } = await connected((s) => (s.state.zone2.volume = 59));
-    c.setZone2Power(true);
+    await c.setZone2Power(true);
     await until(c, (s) => s.amp.zone2.on === true);
     expect(c.stepZone2Volume(1)).toBe('send'); // 60 is within the limit
     await until(c, (s) => s.amp.zone2.volume === 60);
@@ -107,7 +107,7 @@ describe('Zone 2 against the fake receiver', () => {
 
   it('stays usable while only the main zone is off, but not in standby', async () => {
     const { amp, c } = await connected();
-    c.setZone2Power(true);
+    await c.setZone2Power(true);
     await until(c, (s) => s.amp.zone2.on === true);
     c.setPower(false);
     await until(c, (s) => s.amp.mainZone === false);
@@ -118,7 +118,32 @@ describe('Zone 2 against the fake receiver', () => {
     await until(c, (s) => s.amp.power === false);
     amp.log.length = 0;
     expect(c.stepZone2Volume(-1)).toBe('unavailable');
-    expect(c.setZone2Power(true)).toBe('unavailable');
+    expect(await c.setZone2Power(true)).toBe('unavailable');
     expect(amp.log).toEqual([]);
+  });
+});
+
+describe('Zone 2 level read before turning on', () => {
+  it('uses the level the receiver has now, not the one read at connect', async () => {
+    const { amp, c } = await connected();
+    amp.state.zone2.volume = 80; // changed at the receiver while Zone 2 was off
+    amp.log.length = 0;
+    expect(await c.setZone2Power(true)).toBe('loud');
+    expect(amp.log).toContain('Z2?');
+    expect(amp.log).not.toContain('Z2ON');
+    expect(amp.state.zone2.on).toBe(false);
+  });
+
+  it('forgets Zone 2 when the receiver goes to standby, and reads it again on waking', async () => {
+    const { amp, c } = await connected();
+    await c.setZone2Power(true);
+    await until(c, (s) => s.amp.zone2.on === true);
+    amp.remoteStandby();
+    await until(c, (s) => s.amp.power === false && s.amp.zone2.on === false);
+    amp.state.zone2.volume = 20;
+    amp.log.length = 0;
+    amp.remoteWake();
+    await until(c, (s) => s.amp.zone2.volume === 20);
+    expect(amp.log).toContain('Z2?');
   });
 });

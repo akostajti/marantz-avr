@@ -3,7 +3,7 @@ import { connect, DEFAULT_TIMING, type Connection, type LinkStatus, type Timing 
 import { DEFAULT_HTTP_PORT, DEFAULT_TELNET_PORT, discover, verify, type Device, type DiscoveryOptions } from './discovery';
 import { readNetworkControl, setAlwaysOn, type NetworkControl, type SetupResult } from './setup';
 import { ZONE2_SOURCES } from './protocol';
-import { emptyState, inputs, isStandby, reduce, type AmpState, type Input } from './state';
+import { emptyState, emptyZone2, inputs, isStandby, reduce, type AmpState, type Input } from './state';
 import { createVolumeGuard, DEFAULT_CEILING, ZONE2_STEP, type StepResult } from './volume';
 
 export interface Storage {
@@ -26,6 +26,7 @@ export interface Snapshot {
 
 const STORAGE_DEVICE = 'device';
 const STORAGE_CEILING = 'ceiling';
+const ZONE2_READ_MS = 1500;
 
 function loadDevice(storage: Storage): Device | null {
   try {
@@ -73,6 +74,8 @@ export function createController(
   let session = 0;
   /** Whether the current receiver has answered since it was chosen. */
   let hadLink = false;
+  /** Called when a fresh Zone 2 level arrives; used to read it before turning Zone 2 on. */
+  let zone2Fresh: (() => void) | null = null;
 
   const storedCeiling = Number(storage.get(STORAGE_CEILING));
   let snapshot: Snapshot = {
@@ -153,14 +156,22 @@ export function createController(
             zone2Guard.reset();
             update({
               link: stranger ? 'searching' : hadLink ? 'reconnecting' : 'connecting',
-              amp: { ...snapshot.amp, volume: null, muted: null, zone2: { ...snapshot.amp.zone2, volume: null, muted: null } },
+              amp: { ...snapshot.amp, volume: null, muted: null, zone2: emptyZone2() },
             });
           }
         },
         event(event) {
           if (mine !== epoch) return;
           if (event.type === 'volume') guard.confirm(event.value);
-          if (event.type === 'zone2Volume') zone2Guard.confirm(event.value);
+          if (event.type === 'zone2Volume') {
+            zone2Guard.confirm(event.value);
+            zone2Fresh?.();
+          }
+          // Zone 2 may have changed while the receiver was in standby.
+          if (event.type === 'power' && event.on && !snapshot.amp.power) {
+            connection?.send('Z2?');
+            connection?.send('Z2MU?');
+          }
           update({ amp: reduce(snapshot.amp, event) });
         },
       },
@@ -275,6 +286,7 @@ export function createController(
         direction,
         repeat,
         confirmed: snapshot.amp.zone2.volume,
+        // The receiver does not report a Zone 2 maximum; 98 is the top of its scale.
         max: 98,
         ceiling: snapshot.ceiling,
       });
@@ -289,11 +301,25 @@ export function createController(
      * Zone 2 comes on at the level it was last left at, and mute cannot be set while it is off. So it is
      * only turned on when that level is known and within the limit: 'loud' otherwise.
      */
-    setZone2Power(on: boolean): 'sent' | 'loud' | 'unavailable' {
+    async setZone2Power(on: boolean): Promise<'sent' | 'loud' | 'unavailable'> {
       if (!zone2Reachable()) return 'unavailable';
+      if (!on) return command('Z2OFF') ? 'sent' : 'unavailable';
+      // The level can have been changed at the receiver while Zone 2 was off: read it, then decide.
+      const mine = session;
+      const answered = new Promise<boolean>((resolve) => {
+        const timer = setTimeout(() => ((zone2Fresh = null), resolve(false)), ZONE2_READ_MS);
+        zone2Fresh = () => {
+          clearTimeout(timer);
+          zone2Fresh = null;
+          resolve(true);
+        };
+      });
+      if (!command('Z2?')) return (zone2Fresh = null), 'unavailable';
+      if (!(await answered) || mine !== session || !zone2Reachable()) return 'unavailable';
       const { volume } = snapshot.amp.zone2;
-      if (on && (volume === null || volume > snapshot.ceiling)) return volume === null ? 'unavailable' : 'loud';
-      return command(on ? 'Z2ON' : 'Z2OFF') ? 'sent' : 'unavailable';
+      if (volume === null) return 'unavailable';
+      if (volume > snapshot.ceiling) return 'loud';
+      return command('Z2ON') ? 'sent' : 'unavailable';
     },
     toggleMute: () => snapshot.amp.muted !== null && control(snapshot.amp.muted ? 'MUOFF' : 'MUON'),
     setPower: (on: boolean) => command(on ? 'ZMON' : 'ZMOFF'),

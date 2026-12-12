@@ -115,7 +115,7 @@ export async function startSimulator(options: SimOptions = {}) {
     }
     if (command === 'ZMOFF') {
       state.zone = false;
-      // Assumed: with Zone 2 on, the receiver as a whole stays on.
+      // Observed: with Zone 2 on, the receiver as a whole stays on.
       state.power = state.zone2.on;
       push(zoneLine(), powerLine());
       return state.power ? undefined : enterStandby();

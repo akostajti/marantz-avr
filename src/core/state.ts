@@ -47,7 +47,8 @@ export const isStandby = (state: AmpState): boolean => state.power === false || 
 export function reduce(state: AmpState, event: AmpEvent): AmpState {
   switch (event.type) {
     case 'power':
-      return { ...state, power: event.on };
+      // In standby Zone 2 is off too; its level and source are read again when the receiver wakes.
+      return { ...state, power: event.on, zone2: event.on ? state.zone2 : { ...state.zone2, on: false } };
     case 'mainZone':
       return { ...state, mainZone: event.on };
     case 'volume':

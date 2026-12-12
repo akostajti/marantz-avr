@@ -31,7 +31,7 @@
 - `Z2UP`/`Z2DOWN` step by 1 and answer `Z2<level>`; a step also unmutes. `Z2MUON` does nothing while Zone 2 is off.
 - Zone 2 accepts sources SAT/CBL, BD, CD, PHONO, TUNER, NET and `SOURCE` (follow main). It ignores TV, AUX1, MPLAY and GAME (no reply, source unchanged).
 - Answers can arrive one query late when commands are sent at 0.7 s intervals; the app reads pushes, not replies in sequence.
-- Assumed: with Zone 2 on, `ZMOFF` keeps the receiver on (`PWON`).
+- With Zone 2 on, `ZMOFF` keeps the receiver on (`PWON`, `Z2ON`); only the main zone goes off. A Zone 2 step does nothing while Zone 2 is off, so its level cannot be changed then.
 
 ## Still assumed
 | Assumption | Where it matters |

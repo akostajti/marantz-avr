@@ -211,7 +211,7 @@ describe('Zone 2', () => {
       stop() {},
       subscribe: (l: () => void) => (listeners.add(l), () => void listeners.delete(l)),
       getSnapshot: () => current,
-      setZone2Power: vi.fn((on: boolean) => (set({ on }), 'sent')),
+      setZone2Power: vi.fn(async (on: boolean) => (set({ on }), 'sent')),
       stepZone2Volume: vi.fn(() => 'send'),
       releaseZone2Volume() {},
       toggleZone2Mute: vi.fn(() => true),
@@ -222,23 +222,23 @@ describe('Zone 2', () => {
     return controller;
   }
 
-  it('turns on from its sheet, and the sheet follows the new state', () => {
+  it('turns on from its sheet, and the sheet follows the new state', async () => {
     const controller = fake({ on: false, muted: false, volume: 16, source: 'SAT/CBL' });
     render(<App controller={controller} />);
     fireEvent.click(screen.getByRole('button', { name: /Zone 2/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Turn on Zone 2' }));
     expect(controller.setZone2Power).toHaveBeenCalledWith(true);
-    expect(screen.getByRole('button', { name: 'Turn off Zone 2' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Turn off Zone 2' })).toBeTruthy();
     expect(screen.getByRole('group', { name: 'Zone 2 volume' }).hasAttribute('disabled')).toBe(false);
   });
 
-  it('explains a refusal to turn on a loud Zone 2', () => {
+  it('explains a refusal to turn on a loud Zone 2', async () => {
     const controller = fake({ on: false, muted: false, volume: 70, source: 'CD' });
-    (controller.setZone2Power as unknown as ReturnType<typeof vi.fn>).mockReturnValue('loud');
+    (controller.setZone2Power as unknown as ReturnType<typeof vi.fn>).mockResolvedValue('loud');
     render(<App controller={controller} />);
     fireEvent.click(screen.getByRole('button', { name: /Zone 2/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Turn on Zone 2' }));
-    expect(screen.getByText(/above your limit of 60/)).toBeTruthy();
+    expect(await screen.findByText(/above your limit of 60/)).toBeTruthy();
   });
 
   it('stays reachable while only the main zone is off, and is hidden in full standby', () => {

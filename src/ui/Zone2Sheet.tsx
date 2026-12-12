@@ -27,8 +27,8 @@ export function Zone2Sheet({ controller, snapshot, onClose }: { controller: Cont
     return result;
   }
 
-  function power(on: boolean) {
-    const result = controller.setZone2Power(on);
+  async function power(on: boolean) {
+    const result = await controller.setZone2Power(on);
     if (result === 'loud') setHint(`Zone 2 was left at ${zone.volume}, above your limit of ${ceiling}. Lower it on the receiver or raise the limit.`);
     else if (result === 'unavailable') setHint('Could not reach Zone 2.');
     else setHint(null);
@@ -43,7 +43,7 @@ export function Zone2Sheet({ controller, snapshot, onClose }: { controller: Cont
           {hint ?? (on ? (zone.muted ? 'Muted' : '') : 'Off')}
         </span>
       </p>
-      <button type="button" className={on ? 'outline wide' : 'primary wide'} onClick={() => power(!on)} disabled={zone.on === null}>
+      <button type="button" className={on ? 'outline wide' : 'primary wide'} onClick={() => void power(!on)} disabled={zone.on === null}>
         {on ? 'Turn off Zone 2' : 'Turn on Zone 2'}
       </button>
       <fieldset className="controls" disabled={!on}>

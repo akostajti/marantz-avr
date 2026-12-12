@@ -27,7 +27,7 @@ const SOURCE_CODE = /^[A-Z0-9/.]{1,12}$/;
 const clean = (s: string) => s.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 40);
 
 /** Zone 2 lines that look like a source but are other settings (tone, channel levels, timers...). */
-const ZONE2_OTHER = /^(ON|OFF|MU|CS|CV|HPF|PS|QUICK|SMART|SLP|STBY|HDA|SV)/;
+const ZONE2_OTHER = /^(ON|OFF|MU|CS|CV|HPF|PS|QUICK|SMART|SLP|STBY|HDA|SV|ECO|AUTO|DIM|BAS|TRE)/;
 
 function parseZone2(rest: string): AmpEvent | null {
   if (rest === 'ON') return { type: 'zone2Power', on: true };
