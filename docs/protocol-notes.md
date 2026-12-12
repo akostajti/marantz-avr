@@ -33,6 +33,14 @@
 - Answers can arrive one query late when commands are sent at 0.7 s intervals; the app reads pushes, not replies in sequence.
 - With Zone 2 on, `ZMOFF` keeps the receiver on (`PWON`, `Z2ON`); only the main zone goes off. A Zone 2 step does nothing while Zone 2 is off, so its level cannot be changed then.
 
+## Live settings (observed 2026-12-12)
+- `PSBAS UP|DOWN`, `PSTRE UP|DOWN` step by 1 and answer `PSBAS 51`; range 44-56 (50 = 0 dB). At 56 `UP` gets no reply.
+- `CVSW UP|DOWN` steps by 0.5 (`CVSW 505`) and the receiver then sends a block of `CVSW`, `PSCLV`, `SSLEVC` lines.
+- `PSMDAX OFF|LOW|MED|HI`, `SLPOFF|SLP010..SLP120`, `DIM BRI|DIM|DAR|OFF`, `ECOON|ECOAUTO|ECOOFF`, `STBYOFF|STBY15M|30M|60M` all work, are answered with the new value, and can be queried (`PSMDAX ?`, `SLP?`, `DIM ?`, `ECO?`, `STBY?`).
+- `PSDRC AUTO|OFF` gets no reply in Stereo: not offered. `PSDELAY 010` works (audio delay), not offered yet.
+- Speaker A/B: the capability XML lists `SpeakerAB`, but `AppCommand.xml` answers an empty `<rx>` for every command tried, and no telnet command was found. Not built.
+- Smart Select: `MSSMART?` answers `MSSMART0`; recall stores a volume, so it is not built until the loudness rule can be tested.
+
 ## Still assumed
 | Assumption | Where it matters |
 |---|---|

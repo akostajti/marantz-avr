@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { createServer as createHttpServer } from 'node:http';
 import { createServer as createTcpServer, type AddressInfo, type Socket } from 'node:net';
 import { ZONE2_SOURCES } from '../../src/core/protocol';
+import { SETTINGS } from '../../src/core/settings';
 import { GET_NETWORK_CONTROL, SET_ALWAYS_ON } from '../../src/core/setup';
 
 const fixture = readFileSync(new URL('./fixtures/Deviceinfo.xml', import.meta.url), 'utf8');
@@ -32,6 +33,13 @@ export async function startSimulator(options: SimOptions = {}) {
     setupLocked: false,
     /** Observed on the NR1200: volume steps by 1, mute only works while on, TV/AUX1/MPLAY/GAME are refused. */
     zone2: { on: false, volume: 16, muted: false, source: 'SAT/CBL' },
+    /** Telnet settings as the receiver reports them: levels as numbers, choices as option codes. */
+    settings: { bass: 50, treble: 50, sub: 50, mdax: 'OFF', sleep: 'OFF', dimmer: 'BRI', eco: 'OFF', autostandby: '15M' } as Record<string, number | string>,
+  };
+  const settingLine = (id: string) => {
+    const v = state.settings[id]!;
+    const level = typeof v === 'number' ? formatVolume(v) : v;
+    return { bass: `PSBAS ${level}`, treble: `PSTRE ${level}`, sub: `CVSW ${level}`, mdax: `PSMDAX ${v}`, sleep: `SLP${v}`, dimmer: `DIM ${v}`, eco: `ECO${v}`, autostandby: `STBY${v}` }[id]!;
   };
   const names: Record<string, string> = {
     BD: 'Blu-ray/DVD',
@@ -98,7 +106,9 @@ export async function startSimulator(options: SimOptions = {}) {
     'MV?': () => [volumeLine(), 'MVMAX 98'],
     'MU?': () => [state.muted ? 'MUON' : 'MUOFF'],
     'SI?': () => [`SI${state.source}`, 'SVOFF'],
-    'MS?': () => [`MS${state.soundMode}`, 'PSDRC OFF', 'PSLFE 00', 'PSBAS 50', 'PSTRE 50'],
+    'MS?': () => [`MS${state.soundMode}`, 'PSDRC OFF', 'PSLFE 00', settingLine('bass'), settingLine('treble')],
+    ...Object.fromEntries(SETTINGS.filter((d) => d.query !== 'CV?').map((d) => [d.query, () => [settingLine(d.id)]])),
+    'CV?': () => ['CVSW ON', settingLine('sub'), 'CVEND', 'MVMAX 98'],
     'NSFRN ?': () => ['NSFRN Marantz NR1200'],
     'SSFUN ?': () => [...Object.entries(names).map(([c, n]) => `SSFUN${c} ${n.padEnd(16)}`), 'SSFUN END'],
     'SSSOD ?': () => [...Object.entries(used).map(([c, u]) => `SSSOD${c} ${u}`), 'SSSOD END'],
@@ -121,6 +131,21 @@ export async function startSimulator(options: SimOptions = {}) {
       return state.power ? undefined : enterStandby();
     }
     if (!state.power) return;
+    for (const def of SETTINGS) {
+      if (def.kind === 'stepper' && (command === def.up || command === def.down)) {
+        const current = state.settings[def.id] as number;
+        const next = current + (command === def.up ? def.step : -def.step);
+        // Observed: at its limit the receiver does not answer.
+        if (next < def.min || next > def.max) return;
+        state.settings[def.id] = next;
+        return push(settingLine(def.id));
+      }
+      const option = def.kind === 'choice' ? def.options.find((o) => o.command === command) : undefined;
+      if (option) {
+        state.settings[def.id] = option.value;
+        return push(settingLine(def.id));
+      }
+    }
     if (command === 'Z2ON' || command === 'Z2OFF') {
       state.zone2.on = command === 'Z2ON';
       return push(command);

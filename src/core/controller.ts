@@ -3,6 +3,7 @@ import { connect, DEFAULT_TIMING, type Connection, type LinkStatus, type Timing 
 import { DEFAULT_HTTP_PORT, DEFAULT_TELNET_PORT, discover, verify, type Device, type DiscoveryOptions } from './discovery';
 import { readNetworkControl, setAlwaysOn, type NetworkControl, type SetupResult } from './setup';
 import { ZONE2_SOURCES } from './protocol';
+import { settingById } from './settings';
 import { emptyState, emptyZone2, inputs, isStandby, reduce, type AmpState, type Input } from './state';
 import { createVolumeGuard, DEFAULT_CEILING, ZONE2_STEP, type StepResult } from './volume';
 
@@ -325,6 +326,19 @@ export function createController(
       // Unmuting brings back the level it was left at: not above the limit.
       if (muted && (volume === null || volume > snapshot.ceiling)) return false;
       return zone2Control(muted ? 'Z2MUOFF' : 'Z2MUON');
+    },
+    /** One step of a tone or level setting. The receiver stops at its own limits. */
+    stepSetting(id: string, direction: 1 | -1): boolean {
+      const def = settingById(id);
+      const value = Number(snapshot.amp.settings[id]);
+      if (def?.kind !== 'stepper' || !Number.isFinite(value)) return false;
+      if (direction === 1 ? value + def.step > def.max : value - def.step < def.min) return false;
+      return control(direction === 1 ? def.up : def.down);
+    },
+    chooseSetting(id: string, value: string): boolean {
+      const def = settingById(id);
+      const option = def?.kind === 'choice' ? def.options.find((o) => o.value === value) : undefined;
+      return !!option && control(option.command);
     },
     setZone2Source: (code: string) => (ZONE2_SOURCES as readonly string[]).includes(code) && zone2Control(`Z2${code}`),
     /**
