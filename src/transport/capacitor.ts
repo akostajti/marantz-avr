@@ -35,30 +35,39 @@ export function capacitorTransport(plugin: MarantzNetPlugin): Transport {
 
   // Whatever an earlier page left open is closed first. An event sent while nobody listens is
   // lost, so every call waits for all of this.
-  const ready = Promise.all([
-    plugin.reset(),
-    plugin.addListener('data', (e) => deliver(e.id, (h) => h.onData(e.text))),
-    plugin.addListener('closed', (e) =>
-      deliver(e.id, (h) => {
-        sockets.delete(e.id);
-        h.onClose();
-      }),
-    ),
-    plugin.addListener('service', ({ id, ...service }) => browses.get(id)?.service(service)),
-    plugin.addListener('browseError', (e) => browses.get(e.id)?.error(e.error)),
-    plugin.addListener('browseReady', (e) => browses.get(e.id)?.error(null)),
+  const prepare = () =>
+    Promise.all([
+      plugin.reset(),
+      plugin.addListener('data', (e) => deliver(e.id, (h) => h.onData(e.text))),
+      plugin.addListener('closed', (e) =>
+        deliver(e.id, (h) => {
+          sockets.delete(e.id);
+          h.onClose();
+        }),
+      ),
+      plugin.addListener('service', ({ id, ...service }) => browses.get(id)?.service(service)),
+      plugin.addListener('browseError', (e) => browses.get(e.id)?.error(e.error)),
+      plugin.addListener('browseReady', (e) => browses.get(e.id)?.error(null)),
   ]);
+  let preparing: Promise<unknown> | null = null;
+  const ready = () =>
+    (preparing ??= prepare().catch((e) => {
+      // Not kept: the connection's next attempt tries again.
+      preparing = null;
+      throw e;
+    }));
+  ready().catch(() => {});
 
   return {
     browse(types, service, error) {
       const id = nextId++;
       browses.set(id, { service, error });
-      ready
+      ready()
         .then(() => (browses.has(id) ? plugin.browse({ id, types: [...types] }) : undefined))
         .catch(() => browses.get(id)?.error('unavailable'));
       return () => {
         browses.delete(id);
-        void ready.then(() => plugin.stopBrowse({ id })).catch(() => {});
+        void ready().then(() => plugin.stopBrowse({ id })).catch(() => {});
       };
     },
     async connectTcp(host, port, handlers, timeoutMs) {
@@ -66,7 +75,7 @@ export function capacitorTransport(plugin: MarantzNetPlugin): Transport {
       const socket = { handlers, held: [] as (() => void)[] | null };
       sockets.set(id, socket);
       try {
-        await ready;
+        await ready();
         await plugin.connect({ id, host, port, timeoutMs });
       } catch (e) {
         sockets.delete(id);

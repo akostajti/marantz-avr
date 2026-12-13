@@ -4,12 +4,18 @@ import dnssd
 
 /// Continuous Bonjour browse. A found service is resolved to an IPv4 address, which the app
 /// then verifies itself. All calls and callbacks are on `queue`.
+/// `_raop._tcp` names a service "AABBCCDDEEFF@Name": the app shows and stores the name only.
+func serviceName(_ instance: String) -> String {
+    instance.replacingOccurrences(of: "^[0-9A-Fa-f]{12}@", with: "", options: .regularExpression)
+}
+
 final class Browse {
     private let queue: DispatchQueue
     private let service: (String, String, String) -> Void
     private let failure: (String) -> Void
     private let recovered: () -> Void
     private var denied: Set<String> = []
+    private var failing: Set<String> = []
     private var browsers: [String: NWBrowser] = [:]
     private var resolving: [ObjectIdentifier: NWConnection] = [:]
     private var stopped = false
@@ -39,14 +45,16 @@ final class Browse {
             guard let self = self, !self.stopped else { return }
             switch state {
             case .ready:
-                if self.denied.remove(type) != nil, self.denied.isEmpty { self.recovered() }
+                let wasBroken = self.denied.remove(type) != nil || self.failing.remove(type) != nil
+                if wasBroken, self.denied.isEmpty, self.failing.isEmpty { self.recovered() }
             case .waiting(let error):
                 if Self.isDenied(error) { self.deny(type) }
             case .failed(let error):
                 browser?.cancel()
                 // A denied browse is not retried: coming back to the app starts a new one.
                 if Self.isDenied(error) { return self.deny(type) }
-                self.failure("unavailable")
+                self.failing.insert(type)
+                if self.denied.isEmpty { self.failure("unavailable") }
                 self.queue.asyncAfter(deadline: .now() + 1) { [weak self] in self?.start(type) }
             default:
                 break
@@ -76,15 +84,22 @@ final class Browse {
     }
 
     /// NWBrowser only names the service; a short connection to it tells the address.
-    private func resolve(_ endpoint: NWEndpoint, type: String) {
+    private func resolve(_ endpoint: NWEndpoint, type: String, triesLeft: Int = 2) {
         guard !stopped, case .service(let name, _, _, _) = endpoint else { return }
         let parameters = NWParameters.tcp
         (parameters.defaultProtocolStack.internetProtocol as? NWProtocolIP.Options)?.version = .v4
         let connection = NWConnection(to: endpoint, using: parameters)
         let key = ObjectIdentifier(connection)
         resolving[key] = connection
-        let finish: () -> Void = { [weak self] in
-            self?.resolving.removeValue(forKey: key)?.cancel()
+        let finish: (Bool) -> Void = { [weak self] found in
+            guard let self = self, let pending = self.resolving.removeValue(forKey: key) else { return }
+            pending.cancel()
+            // The receiver may be busy or waking: ask again while this browse runs.
+            if !found, triesLeft > 0 {
+                self.queue.asyncAfter(deadline: .now() + 2) { [weak self] in
+                    self?.resolve(endpoint, type: type, triesLeft: triesLeft - 1)
+                }
+            }
         }
         connection.stateUpdateHandler = { [weak self, weak connection] state in
             switch state {
@@ -92,16 +107,16 @@ final class Browse {
                 if case .hostPort(let host, _) = connection?.currentPath?.remoteEndpoint,
                    case .ipv4(let address) = host, let self = self, !self.stopped {
                     // The description may end in "%en0".
-                    self.service(name, type, String("\(address)".prefix { $0 != "%" }))
+                    self.service(serviceName(name), type, String("\(address)".prefix { $0 != "%" }))
                 }
-                finish()
+                finish(true)
             case .failed:
-                finish()
+                finish(false)
             default:
                 break
             }
         }
         connection.start(queue: queue)
-        queue.asyncAfter(deadline: .now() + 3, execute: finish)
+        queue.asyncAfter(deadline: .now() + 3) { finish(false) }
     }
 }

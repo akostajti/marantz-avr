@@ -12,6 +12,20 @@ final class RulesTests: XCTestCase {
         }
     }
 
+    func testSelfSignedNeedsTheSettingsPortAndAServerCertificate() {
+        let trust = NSURLAuthenticationMethodServerTrust
+        XCTAssertTrue(acceptsSelfSigned(method: trust, host: "192.168.1.10", port: 10443))
+        XCTAssertFalse(acceptsSelfSigned(method: trust, host: "192.168.1.10", port: 443))
+        XCTAssertFalse(acceptsSelfSigned(method: trust, host: "8.8.8.8", port: 10443))
+        XCTAssertFalse(acceptsSelfSigned(method: NSURLAuthenticationMethodHTTPBasic, host: "192.168.1.10", port: 10443))
+    }
+
+    func testServiceNameDropsTheHardwareAddress() {
+        XCTAssertEqual(serviceName("AABBCCDDEEFF@Marantz NR1200"), "Marantz NR1200")
+        XCTAssertEqual(serviceName("Marantz NR1200"), "Marantz NR1200")
+        XCTAssertEqual(serviceName("me@home"), "me@home")
+    }
+
     func testLinesArriveWholeEvenWhenACharacterIsSplit() {
         var framer = LineFramer()
         let bytes = Array("SSFUNTV Zoé\r".utf8)

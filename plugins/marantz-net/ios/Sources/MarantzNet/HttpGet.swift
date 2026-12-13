@@ -18,6 +18,10 @@ func isLanHost(_ host: String) -> Bool {
     }
 }
 
+func acceptsSelfSigned(method: String, host: String, port: Int) -> Bool {
+    method == NSURLAuthenticationMethodServerTrust && port == setupPort && isLanHost(host)
+}
+
 struct HttpAnswer {
     let status: Int
     let body: String
@@ -50,8 +54,8 @@ final class HttpGet: NSObject, URLSessionDataDelegate {
     func urlSession(_ session: URLSession, didReceive challenge: URLAuthenticationChallenge,
                     completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
         let space = challenge.protectionSpace
-        if space.authenticationMethod == NSURLAuthenticationMethodServerTrust, space.port == setupPort,
-           isLanHost(space.host), let trust = space.serverTrust {
+        if acceptsSelfSigned(method: space.authenticationMethod, host: space.host, port: space.port),
+           let trust = space.serverTrust {
             completionHandler(.useCredential, URLCredential(trust: trust))
         } else {
             completionHandler(.performDefaultHandling, nil)

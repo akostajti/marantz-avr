@@ -106,6 +106,19 @@ describe('capacitor transport', () => {
     expect(errors).toEqual(['permission-denied', null]);
   });
 
+  it('tries its start again after a failure', async () => {
+    const fake = fakePlugin();
+    let fail = true;
+    fake.plugin.reset = async () => {
+      if (fail) throw new Error('not ready');
+    };
+    const transport = capacitorTransport(fake.plugin);
+    const connect = () => transport.connectTcp('192.168.1.10', 23, { onData() {}, onClose() {} }, 100);
+    await expect(connect()).rejects.toThrow('not ready');
+    fail = false;
+    await expect(connect()).resolves.toBeDefined();
+  });
+
   it('answers null without a subnet', async () => {
     expect(await capacitorTransport(fakePlugin().plugin).localSubnet()).toBeNull();
   });
