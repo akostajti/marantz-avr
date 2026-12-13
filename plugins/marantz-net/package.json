@@ -1,0 +1,7 @@
+{
+  "name": "marantz-net",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Bonjour, TCP and HTTP on the local network for the Marantz remote",
+  "capacitor": { "ios": { "src": "ios" } }
+}

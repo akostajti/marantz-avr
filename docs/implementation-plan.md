@@ -50,6 +50,11 @@ Not covered: power-cycle at the mains (the owner switched to standby instead), t
 
 If Xcode 26 cannot install or reach the iPhone: build on another Mac, or do Android first.
 
+## Phase 3 state (2026-12-13)
+Built: the plugin, the phone transport, stored settings, haptics, `Info.plist`, a dark launch screen. Builds for simulator and device (unsigned). In the iOS 26.3 simulator against the fake: connects, shows state, drops the socket in the background and reconnects on return; Bonjour results arrive.
+
+Not verified, needs the iPhone: signing and install, the local-network prompt and a denied permission, discovery of the receiver by Bonjour, the self-signed settings pages on port 10443, haptics, touch and safe areas on the device, launch time. The app icon is still Capacitor's.
+
 ## Phase 3 tasks
 1. Spike on the iPhone: Bonjour browse and one TCP connection.
 2. `Info.plist`: `NSLocalNetworkUsageDescription`; `NSBonjourServices` listing exactly the four browsed types (a missing one fails silently). Confirm cleartext HTTP to port 8080 is allowed.
