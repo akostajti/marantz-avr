@@ -190,7 +190,10 @@ export async function startSimulator(options: SimOptions = {}) {
     }
     if (command === 'MVUP' || command === 'MVDOWN') {
       state.volume = Math.min(98, Math.max(0, state.volume + (command === 'MVUP' ? 0.5 : -0.5)));
-      return push(volumeLine());
+      // Observed on the NR1200: a step also unmutes.
+      const unmuted = state.muted;
+      state.muted = false;
+      return push(volumeLine(), ...(unmuted ? ['MUOFF'] : []));
     }
     if (command === 'MUON' || command === 'MUOFF') {
       state.muted = command === 'MUON';

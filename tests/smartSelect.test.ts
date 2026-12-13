@@ -56,7 +56,7 @@ describe('Smart Select recall', () => {
     c.start();
     await until((s) => s.link === 'connected' && s.amp.volume === 75);
     expect(c.getSnapshot().amp.muted).toBeNull();
-    expect(c.stepVolume(-1)).toBe('limit');
+    expect(c.stepVolume(-1)).toBe('muted');
     expect(amp.log).not.toContain('MVDOWN');
     // Once the receiver says it is not muted, lowering works.
     amp.state.muteUnanswered = false;
@@ -66,14 +66,15 @@ describe('Smart Select recall', () => {
 
   it('ignores volume keys and mute while a recall is running', async () => {
     await start();
-    const recall = c.recallSmartSelect(2);
+    // Preset 1 leaves the level alone, so only the recall itself can be what refuses.
+    const recall = c.recallSmartSelect(1);
     await until((s) => s.amp.muted === true);
     // The old, quiet level may still be shown: a step or unmute now would play whatever the preset brings.
-    expect(c.stepVolume(-1)).toBe('busy');
+    expect(c.stepVolume(-1)).toBe('unavailable'); // ends a held key too
     expect(c.toggleMute()).toBe(false);
-    expect(await recall).toBe('muted-loud');
-    expect(amp.log).not.toContain('MVDOWN');
     expect(amp.log).not.toContain('MUOFF');
+    expect(await recall).toBe('restored');
+    expect(amp.log).not.toContain('MVDOWN');
   }, 15_000);
 
   it('stays muted when the preset sets a volume above the limit', async () => {
@@ -83,7 +84,7 @@ describe('Smart Select recall', () => {
     expect(amp.log).not.toContain('MUOFF');
     // One tap on mute must not bring it back above the limit either.
     expect(c.toggleMute()).toBe(false);
-    expect(c.stepVolume(-1)).toBe('limit'); // a step would unmute it too
+    expect(c.stepVolume(-1)).toBe('muted'); // a step would unmute it too
     expect(amp.log).not.toContain('MUOFF');
   }, 15_000);
 
