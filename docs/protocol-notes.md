@@ -10,7 +10,7 @@
 
 
 ## Observed in the amp test, 2026-12-11
-- `MVUP`/`MVDOWN` step 0.5 and also unmute; half steps read as `MV115`. `MUON`/`MUOFF` work and mute holds across source changes.
+- `MVUP`/`MVDOWN` step 0.5 and also unmute (assumed, not checked: that the receiver then sends `MUOFF`, as the fake does); half steps read as `MV115`. `MUON`/`MUOFF` work and mute holds across source changes.
 - `SI<code>` works for BD, SAT/CBL, MPLAY, GAME, AUX1, CD, PHONO, TUNER, NET and TV.
 - `SIBT` is accepted from another source, but the receiver then reports `SINET`; from NET it gets no reply. Pressing Bluetooth on the physical remote also gives `SINET` (display "HEOS Music", 2026-12-11), so this amp has no Bluetooth source to select; the app does not offer one.
 - Sound modes `STEREO`, `DIRECT`, `PURE DIRECT` work and the physical remote produced only these. `MSAUTO` gets no reply.
