@@ -55,6 +55,10 @@
 - Written and read back with the amp on, then restored: `audio` type 7 `<Limit>` (1 Off, 2 60, 3 70, 4 80), `video` type 7 on-screen display (`<OnScreenDisplay><Volume>` 1 Bottom, 2 Top, 3 Off; `<Info>` 0/1; `<NowPlaying>` 1 Always on, 2 Auto off), `speakers` type 8.
 - The receiver's own volume limit is Off on this amp. The app offers only limits at or below its own volume limit.
 
+## HTTP command and state paths (queries only, 2026-12-13)
+- `goform/formiPhoneAppDirect.xml?MV%3F` answers 200 with an empty body. No command was sent this way, so its effect is unverified.
+- `MainZoneXmlStatusLite` once reported Power OFF, TV, -31.0 dB while the last telnet state seen was NET at 11.5. Not investigated: check it against telnet before relying on it.
+
 ## Still assumed
 | Assumption | Where it matters |
 |---|---|
