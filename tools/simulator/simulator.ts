@@ -22,6 +22,8 @@ const formatVolume = (v: number) => {
 
 export async function startSimulator(options: SimOptions = {}) {
   const state = {
+    /** Fault: MU? gets no answer, so the app does not know whether it is muted. */
+    muteUnanswered: false,
     /** Front speakers: 'SPA' | 'SPB' | 'A+B'. */
     speakers: 'SPA',
     power: true,
@@ -110,7 +112,7 @@ export async function startSimulator(options: SimOptions = {}) {
     'Z2MU?': () => [state.zone2.muted ? 'Z2MUON' : 'Z2MUOFF'],
     'ZM?': () => [zoneLine()],
     'MV?': () => [volumeLine(), 'MVMAX 98'],
-    'MU?': () => [state.muted ? 'MUON' : 'MUOFF'],
+    'MU?': () => (state.muteUnanswered ? [] : [state.muted ? 'MUON' : 'MUOFF']),
     'SI?': () => [`SI${state.source}`, 'SVOFF'],
     'MS?': () => [`MS${state.soundMode}`, 'PSDRC OFF', 'PSLFE 00', settingLine('bass'), settingLine('treble')],
     ...Object.fromEntries(SETTINGS.filter((d) => d.query !== 'CV?').map((d) => [d.query, () => [settingLine(d.id)]])),

@@ -41,6 +41,29 @@ describe('Smart Select recall', () => {
     expect(log).toEqual(['MUON', 'MSSMART1', 'MUOFF']);
   }, 15_000);
 
+  it('refuses a step above the limit while the mute state is unknown', async () => {
+    amp = await startSimulator();
+    amp.state.muteUnanswered = true;
+    amp.state.volume = 75;
+    c = createController(
+      nodeTransport((_t, onService) => {
+        queueMicrotask(() => onService({ name: 'Fake', type: '_airplay._tcp', host: amp.host, httpPort: amp.httpPort, telnetPort: amp.telnetPort, setupPort: amp.httpPort }));
+        return () => {};
+      }),
+      { get: () => null, set() {} },
+      { allowLoopback: true, timing: { connectTimeoutMs: 300, idleMs: 150, replyMs: 150, backoffMs: [30, 60], commandGapMs: 2 }, verifyTimeoutMs: 200, sweepAfterMs: 60_000 },
+    );
+    c.start();
+    await until((s) => s.link === 'connected' && s.amp.volume === 75);
+    expect(c.getSnapshot().amp.muted).toBeNull();
+    expect(c.stepVolume(-1)).toBe('limit');
+    expect(amp.log).not.toContain('MVDOWN');
+    // Once the receiver says it is not muted, lowering works.
+    amp.state.muteUnanswered = false;
+    await until((s) => s.amp.muted === false);
+    expect(c.stepVolume(-1)).toBe('send');
+  }, 15_000);
+
   it('ignores volume keys and mute while a recall is running', async () => {
     await start();
     const recall = c.recallSmartSelect(2);
