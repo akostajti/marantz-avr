@@ -48,7 +48,7 @@ export function capacitorTransport(plugin: MarantzNetPlugin): Transport {
       plugin.addListener('service', ({ id, ...service }) => browses.get(id)?.service(service)),
       plugin.addListener('browseError', (e) => browses.get(e.id)?.error(e.error)),
       plugin.addListener('browseReady', (e) => browses.get(e.id)?.error(null)),
-  ]);
+    ]);
   let preparing: Promise<unknown> | null = null;
   const ready = () =>
     (preparing ??= prepare().catch((e) => {
