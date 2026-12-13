@@ -1,18 +1,32 @@
 import '@fontsource/ibm-plex-mono/300.css';
 import '@fontsource/space-grotesk/400.css';
 import '@fontsource/space-grotesk/700.css';
+import { Capacitor, registerPlugin } from '@capacitor/core';
+import { Preferences } from '@capacitor/preferences';
 import { createRoot } from 'react-dom/client';
-import { createController } from './core/controller';
+import { createController, type Storage } from './core/controller';
 import { bridgeTransport } from './transport/bridge';
+import { capacitorTransport, type MarantzNetPlugin } from './transport/capacitor';
+import { phoneStorage } from './transport/storage';
+import type { Transport } from './transport/types';
 import { App } from './ui/App';
 import './ui/styles.css';
 
-// Phase 3 replaces the bridge with the native Capacitor transport.
-const controller = createController(
-  bridgeTransport(),
-  { get: (k) => localStorage.getItem(k), set: (k, v) => localStorage.setItem(k, v) },
-  // The fake receiver listens on loopback; production builds never accept it.
-  { allowLoopback: import.meta.env.DEV },
-);
+const browserStorage: Storage = {
+  get: (k) => localStorage.getItem(k),
+  set: (k, v) => localStorage.setItem(k, v),
+};
 
-createRoot(document.getElementById('root')!).render(<App controller={controller} />);
+async function start() {
+  const native = Capacitor.isNativePlatform();
+  // The browser build is for development and reaches the network through the devbridge.
+  const transport: Transport = native
+    ? capacitorTransport(registerPlugin<MarantzNetPlugin>('MarantzNet'))
+    : bridgeTransport();
+  const storage = native ? await phoneStorage(Preferences) : browserStorage;
+  // The fake receiver listens on loopback; production builds never accept it.
+  const controller = createController(transport, storage, { allowLoopback: import.meta.env.DEV });
+  createRoot(document.getElementById('root')!).render(<App controller={controller} />);
+}
+
+void start();

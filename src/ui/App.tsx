@@ -13,6 +13,7 @@ import { SetupSheet } from './SetupSheet';
 import { TurnOffSheet } from './TurnOffSheet';
 import { Zone2Sheet } from './Zone2Sheet';
 import { VolumeKeys } from './VolumeKeys';
+import { buzz } from './haptics';
 
 type OpenSheet = 'device' | 'source' | 'sound' | 'speakers' | 'smart' | 'extras' | 'setup' | 'zone2' | 'off' | 'off-unknown' | null;
 const HELP_AFTER_MS = 15_000;
@@ -95,11 +96,11 @@ export function App({ controller }: { controller: Controller }) {
     const result = controller.stepVolume(direction, repeat);
     if (result === 'limit' || result === 'max' || result === 'stale' || result === 'muted') {
       // A held button stops here, so this buzzes once; held keyboard repeats stay quiet.
-      if (!repeat || !hint) navigator.vibrate?.(60);
+      if (!repeat || !hint) buzz('refused');
       setHint({ result, at: Date.now() });
     } else if (result === 'send') {
       setHint(null);
-      navigator.vibrate?.(10);
+      buzz('step');
     }
     return result;
   }
