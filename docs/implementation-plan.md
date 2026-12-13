@@ -53,7 +53,11 @@ If Xcode 26 cannot install or reach the iPhone: build on another Mac, or do Andr
 ## Phase 3 state (2026-12-13)
 Built: the plugin, the phone transport, stored settings, haptics, `Info.plist`, a dark launch screen. Builds for simulator and device (unsigned). In the iOS 26.3 simulator against the fake: connects, shows state, drops the socket in the background and reconnects on return; Bonjour results arrive.
 
-Not verified, needs the iPhone: signing and install, the local-network prompt and a denied permission, discovery of the receiver by Bonjour, the self-signed settings pages on port 10443, haptics, touch and safe areas on the device, launch time. The app icon is still Capacitor's.
+Verified on the iPhone 15 Pro (iOS 26.6.2) with the receiver on a network cable: install (free personal team, expires after 7 days), discovery, name and state shown, a volume step, a source change, following the volume knob, reconnecting after a minute in the background.
+
+Not verified: a denied local-network permission, the self-signed settings pages on port 10443, haptics, the 20 cold launches and launch time. Known fault: the "Choose receiver" button sits against the checklist text. The app icon is still Capacitor's.
+
+With the receiver on Wi-Fi, the phone (and at times the Mac) could not reach it although the router listed it; the cause was not found.
 
 ## Phase 3 tasks
 1. Spike on the iPhone: Bonjour browse and one TCP connection.
