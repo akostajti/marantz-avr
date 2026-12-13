@@ -464,8 +464,10 @@ export function createController(
 
     stepVolume(direction: 1 | -1, repeat = false): StepResult {
       if (snapshot.link !== 'connected' || isStandby(snapshot.amp)) return 'unavailable';
-      // A step unmutes the receiver: while muted above the limit that would bring back a loud level.
-      if (snapshot.amp.muted === true && snapshot.amp.volume !== null && snapshot.amp.volume > snapshot.ceiling) return 'limit';
+      // During a Smart Select recall a step would unmute at whatever level the preset brings.
+      if (smartSelecting) return 'busy';
+      // A step unmutes the receiver: while muted (or not known to be unmuted) above the limit that would bring back a loud level.
+      if (snapshot.amp.muted !== false && snapshot.amp.volume !== null && snapshot.amp.volume > snapshot.ceiling) return 'limit';
       const result = guard.request({
         direction,
         repeat,
@@ -530,7 +532,7 @@ export function createController(
       return zone2TurningOn;
     },
     toggleMute: () => {
-      if (snapshot.amp.muted === null) return false;
+      if (snapshot.amp.muted === null || smartSelecting) return false;
       // Unmuting must not bring back a level above the limit (a muted receiver can sit above it, e.g. after a Smart Select).
       if (snapshot.amp.muted && (snapshot.amp.volume === null || snapshot.amp.volume > snapshot.ceiling)) return false;
       return control(snapshot.amp.muted ? 'MUOFF' : 'MUON');

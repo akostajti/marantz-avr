@@ -39,7 +39,7 @@
 - `PSMDAX OFF|LOW|MED|HI`, `SLPOFF|SLP010..SLP120`, `DIM BRI|DIM|DAR|OFF`, `ECOON|ECOAUTO|ECOOFF`, `STBYOFF|STBY15M|30M|60M` all work, are answered with the new value, and can be queried (`PSMDAX ?`, `SLP?`, `DIM ?`, `ECO?`, `STBY?`).
 - `PSDRC AUTO|OFF` gets no reply in Stereo: not offered. `PSDELAY 010` works (audio delay), not offered yet.
 - Speaker A/B: `PSFRONT SPA`, `PSFRONT SPB` and `PSFRONT A+B` switch the front speakers; the receiver answers `SSFRSDST <x>` and `PSFRONT <x>` and pushes them when the remote changes it. `PSFRONT ?` gets no answer, so the current choice is read once from the setup page (`speakers`, type 8: 1 A, 2 B, 3 A+B; the same page also accepts a write). `AppCommand.xml` answers an empty `<rx>` to everything tried.
-- Smart Select: `MSSMART?` answers `MSSMART0`; recall stores a volume, so it is not built until the loudness rule can be tested.
+- Smart Select: `MSSMART?` answers `MSSMART0`; see the Smart Select section below.
 
 ## Setup pages: writes (observed 2026-12-12)
 - A write is `GET /ajax/<section>/set_config?type=<n>&data=<Tag>value</Tag>` with the tags the page script uses (for Audyssey: `<MultEQ>3</MultEQ>`, no outer element). It answers 200 with an empty body; the new value shows in the next read.
@@ -48,7 +48,7 @@
 - Elements carry `display`: 1 not available (hidden), 2 greyed out (read-only), 3 selectable.
 
 ## Smart Select (observed 2026-12-12)
-- `MSSMART1`..`MSSMART4` recall a preset; `MSSMART ?` answers the last one. A recall pushes a block of state (source, Audyssey, delay, `MVMAX`...). On this amp, with the amp muted, all four presets left the volume at 11.5 and mute on; they changed only the source. A preset may still carry a volume, so the app mutes first, recalls, reads the volume, and unmutes only within its limit.
+- `MSSMART1`..`MSSMART4` recall a preset; `MSSMART ?` answers the last one. A recall pushes a block of state (source, Audyssey, delay, `MVMAX`...). On this amp, with the amp muted, all four presets left the volume at 11.5 and mute on; they changed only the source. A preset may still carry a volume, so the app mutes first, recalls, reads the volume, and unmutes only within its limit. It asks the volume twice, because a pushed line can be an early one; volume keys and unmute are refused while it runs.
 
 ## Setup pages in standby (observed 2026-12-12)
 - In standby (it went there by itself after 15 minutes idle) a setup-page write answers 200 or 500 and changes nothing. The app refuses setup changes while the main zone is off, for this reason; an earlier speaker test in standby wrongly looked like "no effect".

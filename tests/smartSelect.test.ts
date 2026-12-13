@@ -41,6 +41,18 @@ describe('Smart Select recall', () => {
     expect(log).toEqual(['MUON', 'MSSMART1', 'MUOFF']);
   }, 15_000);
 
+  it('ignores volume keys and mute while a recall is running', async () => {
+    await start();
+    const recall = c.recallSmartSelect(2);
+    await until((s) => s.amp.muted === true);
+    // The old, quiet level may still be shown: a step or unmute now would play whatever the preset brings.
+    expect(c.stepVolume(-1)).toBe('busy');
+    expect(c.toggleMute()).toBe(false);
+    expect(await recall).toBe('muted-loud');
+    expect(amp.log).not.toContain('MVDOWN');
+    expect(amp.log).not.toContain('MUOFF');
+  }, 15_000);
+
   it('stays muted when the preset sets a volume above the limit', async () => {
     await start();
     expect(await c.recallSmartSelect(2)).toBe('muted-loud'); // the fake preset 2 sets 80, the limit is 60
