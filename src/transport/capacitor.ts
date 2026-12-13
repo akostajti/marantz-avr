@@ -2,6 +2,7 @@
 import type { BrowseError, BrowseResult, TcpHandlers, Transport } from './types';
 
 export interface MarantzNetPlugin {
+  reset(): Promise<void>;
   browse(o: { id: number; types: string[] }): Promise<void>;
   stopBrowse(o: { id: number }): Promise<void>;
   connect(o: { id: number; host: string; port: number; timeoutMs: number }): Promise<void>;
@@ -13,12 +14,13 @@ export interface MarantzNetPlugin {
   addListener(event: 'closed', fn: (e: { id: number }) => void): Promise<unknown>;
   addListener(event: 'service', fn: (e: BrowseResult & { id: number }) => void): Promise<unknown>;
   addListener(event: 'browseError', fn: (e: { id: number; error: BrowseError }) => void): Promise<unknown>;
+  addListener(event: 'browseReady', fn: (e: { id: number }) => void): Promise<unknown>;
 }
 
 export function capacitorTransport(plugin: MarantzNetPlugin): Transport {
   let nextId = 1;
   const sockets = new Map<number, { handlers: TcpHandlers; held: (() => void)[] | null }>();
-  const browses = new Map<number, { service(s: BrowseResult): void; error(e: BrowseError): void }>();
+  const browses = new Map<number, { service(s: BrowseResult): void; error(e: BrowseError | null): void }>();
 
   /**
    * Until `connectTcp` has returned, the caller has no socket to answer with, so events wait.
@@ -31,8 +33,10 @@ export function capacitorTransport(plugin: MarantzNetPlugin): Transport {
     else event(socket.handlers);
   };
 
-  // An event sent while nobody listens is lost, so every call waits for these.
+  // Whatever an earlier page left open is closed first. An event sent while nobody listens is
+  // lost, so every call waits for all of this.
   const ready = Promise.all([
+    plugin.reset(),
     plugin.addListener('data', (e) => deliver(e.id, (h) => h.onData(e.text))),
     plugin.addListener('closed', (e) =>
       deliver(e.id, (h) => {
@@ -42,6 +46,7 @@ export function capacitorTransport(plugin: MarantzNetPlugin): Transport {
     ),
     plugin.addListener('service', ({ id, ...service }) => browses.get(id)?.service(service)),
     plugin.addListener('browseError', (e) => browses.get(e.id)?.error(e.error)),
+    plugin.addListener('browseReady', (e) => browses.get(e.id)?.error(null)),
   ]);
 
   return {

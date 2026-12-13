@@ -10,7 +10,7 @@ plugins/marantz-net/  Swift (NWBrowser, NWConnection, URLSession); Kotlin later
 ios/                  Capacitor 8 project (Swift Package Manager)
 ```
 
-The core only knows `Transport` (`browse`, `connectTcp`, `httpGet`, `localSubnet`). On the phone `src/transport/capacitor.ts` calls the plugin. It holds a socket's events until `connectTcp` has returned, and the plugin passes on complete CR-terminated lines only. Settings are kept in Capacitor Preferences, read once at start (`src/transport/storage.ts`).
+The core only knows `Transport` (`browse`, `connectTcp`, `httpGet`, `localSubnet`). On the phone `src/transport/capacitor.ts` calls the plugin. It holds a socket's events until `connectTcp` has returned, and the plugin passes on complete CR-terminated lines only. Settings are kept in Capacitor Preferences, read once at start (`src/transport/storage.ts`); if they cannot be read, the lowest volume limit applies. A new page first closes whatever an earlier one left open (`reset`).
 
 ## Discovery
 In parallel:
@@ -47,6 +47,7 @@ npm run sim     # devbridge with the fake receiver
 npm run dev     # http://127.0.0.1:5173
 npm run bridge  # instead of sim: the real network
 npm test && npm run typecheck && npm run build
+(cd plugins/marantz-net && xcodebuild test -scheme MarantzNet -destination 'platform=iOS Simulator,name=iPhone 17')
 npm run build && npx cap sync ios   # then build in Xcode 26.3 (ios/App/App.xcodeproj)
 ```
 The phone build never accepts the fake on 127.0.0.1. To try the app against it in the simulator, build the web part with `NODE_ENV=development npx vite build`, and rebuild with `npm run build` afterwards.

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { capacitorTransport, type MarantzNetPlugin } from '../src/transport/capacitor';
-import { preloadedStorage } from '../src/transport/storage';
+import { phoneStorage, preloadedStorage } from '../src/transport/storage';
 
 /** Stands in for the Swift plugin: an event reaches only listeners that are already registered. */
 function fakePlugin() {
@@ -9,6 +9,7 @@ function fakePlugin() {
   const emit = (event: string, data: object) => listeners.get(event)?.(data);
   let onConnect: (id: number) => void = () => {};
   const plugin = {
+    reset: async () => void calls.push('reset'),
     addListener: async (event: string, fn: (e: any) => void) => void listeners.set(event, fn),
     browse: async (o: { id: number }) => void calls.push(`browse ${o.id}`),
     stopBrowse: async (o: { id: number }) => void calls.push(`stopBrowse ${o.id}`),
@@ -85,14 +86,24 @@ describe('capacitor transport', () => {
     fake.emit('service', service);
     await tick();
     expect(found).toEqual(['192.168.1.10']);
-    expect(fake.calls).toEqual(['browse 1', 'stopBrowse 1']);
+    expect(fake.calls).toEqual(['reset', 'browse 1', 'stopBrowse 1']);
   });
 
   it('never starts a browse that was stopped at once', async () => {
     const fake = fakePlugin();
     capacitorTransport(fake.plugin).browse(['_http._tcp'], () => {}, () => {})();
     await tick();
-    expect(fake.calls).toEqual(['stopBrowse 1']);
+    expect(fake.calls).toEqual(['reset', 'stopBrowse 1']);
+  });
+
+  it('clears a browse error once browsing works', async () => {
+    const fake = fakePlugin();
+    const errors: (string | null)[] = [];
+    capacitorTransport(fake.plugin).browse(['_http._tcp'], () => {}, (e) => errors.push(e));
+    await tick();
+    fake.emit('browseError', { id: 1, error: 'permission-denied' });
+    fake.emit('browseReady', { id: 1 });
+    expect(errors).toEqual(['permission-denied', null]);
   });
 
   it('answers null without a subnet', async () => {
@@ -112,5 +123,25 @@ describe('preloaded storage', () => {
     storage.set('ceiling', '50');
     expect(storage.get('ceiling')).toBe('50');
     expect(stored.get('ceiling')).toBe('50');
+  });
+});
+
+describe('phone storage', () => {
+  it('takes the lowest volume limit when Preferences cannot be read, and still writes to it', async () => {
+    const written = new Map<string, string>();
+    let tries = 0;
+    const storage = await phoneStorage({
+      keys: async () => {
+        tries++;
+        throw new Error('unavailable');
+      },
+      get: async () => ({ value: null }),
+      set: async ({ key, value }) => void written.set(key, value),
+    });
+    expect(tries).toBe(3);
+    expect(storage.get('ceiling')).toBe('30');
+    expect(storage.get('device')).toBeNull();
+    storage.set('device', 'a');
+    expect(written.get('device')).toBe('a');
   });
 });

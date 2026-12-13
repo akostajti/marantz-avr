@@ -9,12 +9,24 @@ import dnssd
 public class MarantzNetPlugin: CAPPlugin, CAPBridgedPlugin {
     public let identifier = "MarantzNetPlugin"
     public let jsName = "MarantzNet"
-    public let pluginMethods: [CAPPluginMethod] = ["browse", "stopBrowse", "connect", "send", "close", "httpGet", "subnet"]
+    public let pluginMethods: [CAPPluginMethod] = ["reset", "browse", "stopBrowse", "connect", "send", "close", "httpGet", "subnet"]
         .map { CAPPluginMethod(name: $0, returnType: CAPPluginReturnPromise) }
 
     private let queue = DispatchQueue(label: "marantz-net")
     private var browses: [Int: Browse] = [:]
     private var sockets: [Int: LineSocket] = [:]
+
+    /// A new page numbers its sockets from 1 again, and iOS can reload the page at any time:
+    /// whatever an earlier page left open is closed first.
+    @objc func reset(_ call: CAPPluginCall) {
+        queue.async {
+            self.browses.values.forEach { $0.stop() }
+            self.sockets.values.forEach { $0.close() }
+            self.browses = [:]
+            self.sockets = [:]
+            call.resolve()
+        }
+    }
 
     @objc func browse(_ call: CAPPluginCall) {
         guard let id = call.getInt("id"), let types = call.getArray("types", String.self) else {
@@ -27,7 +39,8 @@ public class MarantzNetPlugin: CAPPlugin, CAPBridgedPlugin {
                 service: { name, type, host in
                     self.notifyListeners("service", data: ["id": id, "name": name, "type": type, "host": host])
                 },
-                failure: { error in self.notifyListeners("browseError", data: ["id": id, "error": error]) })
+                failure: { error in self.notifyListeners("browseError", data: ["id": id, "error": error]) },
+                recovered: { self.notifyListeners("browseReady", data: ["id": id]) })
             call.resolve()
         }
     }

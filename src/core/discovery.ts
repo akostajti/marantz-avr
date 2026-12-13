@@ -58,7 +58,8 @@ export function discover(
   on: {
     device(d: Device, via: 'bonjour' | 'sweep'): void;
     sweepDone(): void;
-    error(e: BrowseError): void;
+    /** Null once browsing works again. */
+    error(e: BrowseError | null): void;
     needsSweep(): boolean;
   },
   options: DiscoveryOptions = {},

@@ -4,12 +4,9 @@ import Network
 /// A TCP connection that hands over complete CR-terminated lines only, so a character split
 /// between two packets is never decoded in halves. All calls and callbacks are on `queue`.
 final class LineSocket {
-    /// Device input is not trusted: a "line" longer than this is thrown away.
-    private static let maxPending = 16 * 1024
-
     private let connection: NWConnection
     private let queue: DispatchQueue
-    private var pending = Data()
+    private var framer = LineFramer()
     private var isOpen = false
     private var finished = false
     private var opened: ((String?) -> Void)?
@@ -90,12 +87,6 @@ final class LineSocket {
     }
 
     private func deliver(_ chunk: Data) {
-        pending.append(chunk)
-        if let end = pending.lastIndex(of: 0x0D) {
-            let lines = pending[pending.startIndex...end]
-            data?(String(decoding: lines, as: UTF8.self))
-            pending = Data(pending[pending.index(after: end)...])
-        }
-        if pending.count > Self.maxPending { pending = Data() }
+        if let lines = framer.add(chunk) { data?(lines) }
     }
 }

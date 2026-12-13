@@ -24,7 +24,7 @@ export interface TcpSocket {
 
 export interface Transport {
   /** Continuous browse; returns a stop function. */
-  browse(types: readonly string[], onService: (s: BrowseResult) => void, onError: (e: BrowseError) => void): () => void;
+  browse(types: readonly string[], onService: (s: BrowseResult) => void, onError: (e: BrowseError | null) => void): () => void;
   connectTcp(host: string, port: number, handlers: TcpHandlers, timeoutMs: number): Promise<TcpSocket>;
   httpGet(url: string, timeoutMs: number): Promise<{ status: number; body: string }>;
   /** First three octets of the local IPv4 network ("192.168.1"), or null if not on a LAN / sweep not allowed. */

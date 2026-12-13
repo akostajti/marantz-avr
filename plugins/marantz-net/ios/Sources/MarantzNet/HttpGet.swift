@@ -5,10 +5,12 @@ import Foundation
 private let setupPort = 10443
 private let maxBody = 512 * 1024
 
-private func isLanHost(_ host: String) -> Bool {
+func isLanHost(_ host: String) -> Bool {
     if host.range(of: "^[A-Za-z0-9-]+\\.local\\.?$", options: .regularExpression) != nil { return true }
-    let parts = host.split(separator: ".", omittingEmptySubsequences: false).compactMap { UInt8($0) }
-    guard parts.count == 4, host.split(separator: ".").count == 4 else { return false }
+    // Exactly four numbers without leading zeros: some resolvers read "010" as octal.
+    let texts = host.split(separator: ".", omittingEmptySubsequences: false)
+    let parts = texts.compactMap { text in UInt8(text).flatMap { String($0) == String(text) ? $0 : nil } }
+    guard texts.count == 4, parts.count == 4 else { return false }
     switch (parts[0], parts[1]) {
     case (10, _), (192, 168), (169, 254): return true
     case (172, let second): return (16...31).contains(second)

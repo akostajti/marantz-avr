@@ -8,15 +8,19 @@ final class Browse {
     private let queue: DispatchQueue
     private let service: (String, String, String) -> Void
     private let failure: (String) -> Void
+    private let recovered: () -> Void
+    private var denied: Set<String> = []
     private var browsers: [String: NWBrowser] = [:]
     private var resolving: [ObjectIdentifier: NWConnection] = [:]
     private var stopped = false
 
     init(types: [String], queue: DispatchQueue,
-         service: @escaping (String, String, String) -> Void, failure: @escaping (String) -> Void) {
+         service: @escaping (String, String, String) -> Void, failure: @escaping (String) -> Void,
+         recovered: @escaping () -> Void) {
         self.queue = queue
         self.service = service
         self.failure = failure
+        self.recovered = recovered
         types.forEach(start)
     }
 
@@ -34,11 +38,15 @@ final class Browse {
         browser.stateUpdateHandler = { [weak self, weak browser] state in
             guard let self = self, !self.stopped else { return }
             switch state {
+            case .ready:
+                if self.denied.remove(type) != nil, self.denied.isEmpty { self.recovered() }
             case .waiting(let error):
-                if Self.isDenied(error) { self.failure("permission-denied") }
+                if Self.isDenied(error) { self.deny(type) }
             case .failed(let error):
-                self.failure(Self.isDenied(error) ? "permission-denied" : "unavailable")
                 browser?.cancel()
+                // A denied browse is not retried: coming back to the app starts a new one.
+                if Self.isDenied(error) { return self.deny(type) }
+                self.failure("unavailable")
                 self.queue.asyncAfter(deadline: .now() + 1) { [weak self] in self?.start(type) }
             default:
                 break
@@ -55,6 +63,11 @@ final class Browse {
         }
         browsers[type] = browser
         browser.start(queue: queue)
+    }
+
+    private func deny(_ type: String) {
+        denied.insert(type)
+        failure("permission-denied")
     }
 
     private static func isDenied(_ error: NWError) -> Bool {

@@ -7,7 +7,7 @@ import { createRoot } from 'react-dom/client';
 import { createController, type Storage } from './core/controller';
 import { bridgeTransport } from './transport/bridge';
 import { capacitorTransport, type MarantzNetPlugin } from './transport/capacitor';
-import { preloadedStorage } from './transport/storage';
+import { phoneStorage } from './transport/storage';
 import type { Transport } from './transport/types';
 import { App } from './ui/App';
 import './ui/styles.css';
@@ -23,8 +23,7 @@ async function start() {
   const transport: Transport = native
     ? capacitorTransport(registerPlugin<MarantzNetPlugin>('MarantzNet'))
     : bridgeTransport();
-  // Preferences failing to load must not leave a blank screen: the receiver is then found again.
-  const storage = native ? await preloadedStorage(Preferences).catch(() => browserStorage) : browserStorage;
+  const storage = native ? await phoneStorage(Preferences) : browserStorage;
   // The fake receiver listens on loopback; production builds never accept it.
   const controller = createController(transport, storage, { allowLoopback: import.meta.env.DEV });
   createRoot(document.getElementById('root')!).render(<App controller={controller} />);
