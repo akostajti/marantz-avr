@@ -27,7 +27,7 @@ Mockups: private design canvas "Marantz remote for Apple Watch". The table is ne
 | Muted above the limit | "Muted above 60. Lower it at the amp." | volume off |
 | Connecting | no level, no source name | off |
 | Checking volume (a raise was never confirmed) | last level dimmed, "Checking volume…" | + off until the level is read again; − works |
-| Smart Select recall running on the phone | "Recalling preset…" | volume off |
+| Smart Select recall running on the phone | "Recalling preset…" | volume and source off (the phone answers `busy`) |
 | Receiver at its own maximum | level, "Maximum" | crown up and + do nothing |
 | Open the remote on iPhone | phone reachable, app not serving | none |
 | iPhone not reachable | message | none |
@@ -45,14 +45,14 @@ The phone app's guard decides every step; the watch has no volume logic that cou
 - **The watch never goes above the limit.** Going higher is done on the iPhone, with its warning and second tap. So the watch has no warning state and no double-tap timing, and a watch tap never arms or uses the phone's warning.
 - Watch buttons do not repeat: one tap is one step.
 - The watch shows only the level the receiver confirmed. The crown's own detent haptic is off; a light haptic marks each confirmed step and a different one the limit.
-- The phone's rule for a watch step, in one sentence: it is sent only when the receiver is connected, no Smart Select recall is running, mute is known, a step up ends at or below the limit, a muted level is not above the limit, and, from the crown, mute is off.
+- A watch step is the phone's normal `stepVolume` (connected, main zone on, level known, no unconfirmed raise, no recall, unconfirmed steps counted) with these added: mute is known, a step up ends at or below the limit, a muted level is not above the limit, and, from the crown, mute is off.
 - After a step taken while muted the phone asks `MU?`: that the receiver reports the unmute by itself is assumed, not checked (`protocol-notes.md`). Check it on the amp.
 
 ## Messages
 Watch to phone: `hello`, `ticket`, `step {up|down, fromCrown, ticket}`, `source {code, ticket}`, each with an id.
-Phone to watch: `{link, receiverName, power, volume, volumeMax, volumeStale, muted, ceiling, recalling, source, sources[]}`, as the reply and as a push on change. A reply to a command also carries its id and outcome: `sent`, `limit`, `max`, `muted`, `busy`, `stale`, `unavailable` or `dropped`.
+Phone to watch: `{link, receiverName, standby, volume, volumeMax, volumeStale, muted, ceiling, recalling, source, sources[]}`, as the reply and as a push on change. `standby` is the phone's own `isStandby`, so main zone off with Zone 2 on counts. A reply to a command also carries its id and outcome: `sent`, `limit`, `max`, `muted`, `busy`, `stale`, `unavailable` or `dropped`.
 
-- One command at a time. It ends only with the reply to its own id (a change from elsewhere does not end it), or after 2 s, when the watch drops it, does not resend, and sends `hello`.
+- One command at a time. It ends only with the reply to its own id (a change from elsewhere does not end it), or after 2 s, when the watch drops it, does not resend, and sends `hello`. The phone replies `sent` to a step only once the receiver has confirmed it, or `stale` after 1 s without.
 - "Source waiting" ends when a state confirms the chosen source. An outcome other than `sent`, or 2 s without confirmation, brings the old name back.
 - When the screen wakes or the iPhone stops being reachable, the watch clears the level and source and disables controls until a fresh `hello` reply arrives: a push may have been missed. While the screen is active it repeats `hello` with backoff until answered, and sends one when the iPhone becomes reachable again.
 
@@ -66,7 +66,7 @@ Phone to watch: `{link, receiverName, power, volume, volumeMax, volumeStale, mut
 A message from the watch can wake the iPhone app in the background. Our controller is TypeScript inside the Capacitor web view, and nothing shows that it runs, connects and verifies in that wake window. **Spike this first**, with the phone locked in a pocket:
 1. Web view runs when woken: keep one controller (preferred).
 2. It does not: a small native Swift controller on the phone for volume and source. That duplicates the safety rules, so both must pass the same test cases.
-3. Separately, try HTTP to port 8080 from the watch itself. If it works on real hardware, a standalone mode becomes possible (`MainZoneXmlStatusLite` for state, `formiPhoneAppDirect` for commands). **Both are assumed** (see `protocol-notes.md`). Do not design around it.
+3. Separately, try HTTP to port 8080 from the watch itself. If it works on real hardware, a standalone mode becomes possible (`MainZoneXmlStatusLite` for state, `formiPhoneAppDirect` for commands). **Both are assumed** (see `protocol-notes.md`), and it would need the same `Deviceinfo.xml` identity check, volume rules and tests as the phone. Do not design around it.
 
 Until the spike passes, the honest behaviour is "Open the remote on iPhone" whenever the phone side is not live.
 
@@ -74,7 +74,7 @@ Also check on a real watch whether a crown turn that wakes the screen reaches th
 
 ## Changes the phone app needs
 Each with tests.
-- Lifecycle: today the app stops its controller when hidden (`useController`; `architecture.md`). A watch command must be able to start it, and waits for verify, connect and fresh volume and mute readings; until then the outcome is `unavailable`.
+- Lifecycle: today the app stops its controller when hidden (`useController`; `architecture.md`). Any watch message, `hello` included, starts it and keeps it running until 30 s pass without one, even while the app is hidden. A command that arrives before verify, connect and fresh volume and mute readings is answered `unavailable` and discarded, never held.
 - A watch step path with the rule above (today `stepVolume` allows a muted step below the limit, and `repeat: true` still arms the warning).
 - Ask `MU?` after a step taken while muted.
 - Make `volumeStale` and `recalling` visible to the bridge (both are private today).
