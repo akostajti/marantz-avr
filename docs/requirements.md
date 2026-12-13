@@ -23,6 +23,8 @@ A LAN-only remote for one household's Marantz receiver. Reference device: NR1200
 ### Later
 Zone 2 and speaker A/B; tone, balance, subwoofer; Smart Select; sleep timer; setup settings; HEOS now-playing and transport; Android.
 
+F12 Apple Watch: volume and source through the iPhone app (`apple-watch.md`; not built).
+
 ## Rules
 - Volume is only changed by relative steps. A held button stops at the ceiling; that stop is the warning, and going higher takes separate taps, the first at least 300 ms after letting go.
 - After a raise that was never confirmed, the level is read again before the next raise.
