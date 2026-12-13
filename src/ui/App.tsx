@@ -93,7 +93,7 @@ export function App({ controller }: { controller: Controller }) {
 
   function step(direction: 1 | -1, repeat: boolean): StepResult {
     const result = controller.stepVolume(direction, repeat);
-    if (result === 'limit' || result === 'max' || result === 'stale') {
+    if (result === 'limit' || result === 'max' || result === 'stale' || result === 'muted') {
       // A held button stops here, so this buzzes once; held keyboard repeats stay quiet.
       if (!repeat || !hint) navigator.vibrate?.(60);
       setHint({ result, at: Date.now() });
@@ -108,6 +108,8 @@ export function App({ controller }: { controller: Controller }) {
   const hintText =
     hint?.result === 'max'
       ? `Receiver maximum ${amp.volumeMax}`
+      : hint?.result === 'muted'
+        ? `Above your limit of ${ceiling} and possibly muted. A step would unmute it.`
       : hint?.result === 'unavailable'
         ? 'Not turned off. Try again.'
         : hint?.result === 'stale'

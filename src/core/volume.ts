@@ -16,8 +16,9 @@ const CONFIRM_GAP_MS = 300;
 const HOLD_MAX_MS = 30_000;
 
 /** 'stale': a step was never confirmed, so the level must be read again before going up. */
+/** 'muted': muted (or not known to be unmuted) above the ceiling, where any step would bring the sound back. */
 /** 'limit': the soft ceiling, which another tap can pass. 'max': the receiver's own maximum. */
-export type StepResult = 'send' | 'limit' | 'max' | 'busy' | 'stale' | 'unavailable';
+export type StepResult = 'send' | 'muted' | 'limit' | 'max' | 'busy' | 'stale' | 'unavailable';
 
 export interface StepRequest {
   direction: 1 | -1;
