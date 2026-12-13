@@ -12,6 +12,7 @@
 | 6 Setup | settings the receiver reports: framework and first settings built (M3 PR); more to add from `settings-inventory.md` | | |
 | 7 Media | HEOS now-playing and transport | | |
 | 8 Android | Kotlin plugin | | |
+| 9 Watch | volume and source through the iPhone (`apple-watch.md`); after phase 3 | | designed |
 
 Release 1 = phases 1–3. One PR per phase, `/code-review medium` on each.
 
