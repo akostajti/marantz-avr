@@ -19,21 +19,29 @@ Mockups: private design canvas "Marantz remote for Apple Watch".
 | State | Shows | Controls |
 |---|---|---|
 | Volume (main) | source name, confirmed level | crown, − and +, source button |
-| Source | renamed names, unused ones hidden, current one ticked | tap a row; returns to main |
-| At the limit | "Limit 60. Tap + to go higher" | crown stops; + goes on, deliberately |
-| Muted | dimmed level, "Muted · a step unmutes" | as main |
-| Muted above the limit | "Lower it on the receiver" | volume off |
-| Connecting | dimmed, last level not shown | off |
+| Source | scrolling list, renamed names, unused hidden, current one ticked, long names truncated | crown scrolls; a tap picks and returns |
+| Source waiting | the new name with "…", dimmed, until the receiver confirms; on failure the old name returns | volume as main |
+| Limit reached | "Limit 60 reached" | crown up does nothing; + follows the limit rule below |
+| Above the limit | level and "Above limit 60" in red | crown down and −; crown up does nothing |
+| Muted | dimmed level, "Muted · tap − or + to unmute" | − and + only; **crown off** |
+| Muted above the limit | "Muted above 60. Lower it on the receiver." | volume off |
+| Connecting | no level, no source name | off |
+| Open the remote on iPhone | phone reachable, app not serving | none |
 | iPhone not reachable | message | none |
+| No receiver set up | message | none |
 | Receiver off | message | none |
+
+Layout: one number size (56 pt at 46 mm, 44 pt at 41 mm) over a fixed two-line message slot, so nothing jumps between states. Buttons at least 44 pt. In the build: the system navigation bar for the source screen, the bottom-bar placement so the buttons follow the rounded corners, SF Compact for small text, and text that scales down for large Dynamic Type. **40 mm has no room for the message states as drawn**: mock it up before building.
 
 ## Volume rules
 The phone app's guard decides every step; the watch has no volume logic that could disagree with it.
 - The watch sends only `up` or `down`, never a level.
-- The crown uses detents: one detent is one step (0.5), one step in flight at a time. Detents turned meanwhile are **discarded**, so a fast spin cannot add up to a jump or keep going after the hand stops.
-- The crown never goes above the limit. Only separate taps on + do, under the phone's existing rule (warning first, then a tap at least 300 ms later).
-- The watch shows only the level the receiver confirmed. A haptic marks the limit.
-- Muted: a step unmutes on this receiver, so the screen says so. Muted above the limit, or mute not yet known: no steps.
+- Crown: react to each detent, never to the accumulated rotation value. One detent is one step (0.5), one step in flight at a time; detents turned meanwhile are **discarded**, so a fast spin cannot add up to a jump or keep going after the hand stops. A small ▲/▼ shows a step is pending. Expect only a few steps a second.
+- The crown is for volume on the main screen only. On the source list it scrolls, and any turn left over on returning is thrown away.
+- The crown does nothing while muted (a step unmutes, and a sleeve can turn it), while the screen is dimmed (`isLuminanceReduced`) or on the turn that wakes it. The buttons are ignored while dimmed too, and the level is hidden there because it may be old.
+- Limit rule: a crown step never goes above the limit and never counts as the warning. The first + tap at the limit only warns ("Limit 60 reached"); a second tap at least 300 ms later goes up. This is the phone's guard, so the phone must treat `fromCrown` as "refuse above the limit, do not arm".
+- The watch shows only the level the receiver confirmed. The crown's own detent haptic is off; a light haptic marks each confirmed step and a different one the limit.
+- Muted above the limit, or mute not yet known: no steps.
 
 ## Messages
 Watch to phone: `hello`, `step {up|down, fromCrown}`, `source {code}`, each with an id and send time.
@@ -52,6 +60,8 @@ A message from the watch can wake the iPhone app in the background. Our controll
 3. Separately, try HTTP to port 8080 from the watch itself. If it works on real hardware, a standalone mode becomes possible (`MainZoneXmlStatusLite` reads state, `formiPhoneAppDirect` sends commands). Do not design around it.
 
 Until the spike passes, the honest behaviour is "Open the remote on iPhone" whenever the phone side is not live.
+
+Also check on a real watch whether a crown turn that wakes the screen reaches the app.
 
 ## Order of work
 1. Upgrade, then iOS phase 3 (the watch app depends on the phone's native network plugin).
