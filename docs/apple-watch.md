@@ -24,7 +24,7 @@ Mockups: private design canvas "Marantz remote for Apple Watch".
 | Limit reached | "Limit 60 reached" | crown up does nothing; + follows the limit rule below |
 | Above the limit | level and "Above limit 60" in red | crown down and −; crown up does nothing |
 | Muted | dimmed level, "Muted · tap − or + to unmute" | − and + only; **crown off** |
-| Muted above the limit | "Muted above 60. Lower it on the receiver." | volume off |
+| Muted above the limit | "Muted above 60. Lower it at the amp." | volume off |
 | Connecting | no level, no source name | off |
 | Open the remote on iPhone | phone reachable, app not serving | none |
 | iPhone not reachable | message | none |
@@ -57,7 +57,7 @@ Phone to watch: `{link, receiverName, power, volume, muted, ceiling, source, sou
 A message from the watch can wake the iPhone app in the background. Our controller is TypeScript inside the Capacitor web view, and nothing shows that it runs, connects and verifies in that wake window. **Spike this first**, with the phone locked in a pocket:
 1. Web view runs when woken: keep one controller (preferred).
 2. It does not: a small native Swift controller on the phone for volume and source. That duplicates the safety rules, so both must pass the same test cases.
-3. Separately, try HTTP to port 8080 from the watch itself. If it works on real hardware, a standalone mode becomes possible (`MainZoneXmlStatusLite` reads state, `formiPhoneAppDirect` sends commands). Do not design around it.
+3. Separately, try HTTP to port 8080 from the watch itself. If it works on real hardware, a standalone mode becomes possible (`MainZoneXmlStatusLite` for state, `formiPhoneAppDirect` for commands). **Both are assumed**: only a query was sent to `formiPhoneAppDirect` (empty 200), no command's effect was checked, and the status XML once reported TV at -31.0 dB while the last telnet state seen was NET at 11.5. Check it against telnet first. Do not design around it.
 
 Until the spike passes, the honest behaviour is "Open the remote on iPhone" whenever the phone side is not live.
 
@@ -68,4 +68,4 @@ Also check on a real watch whether a crown turn that wakes the screen reaches th
 2. Spike above.
 3. Watch target (SwiftUI) and the bridge on the phone.
 
-To check once Xcode is installed: the watch's watchOS version is supported by that Xcode; a free Apple ID installs the watch app (expect the same 7-day expiry).
+To check once Xcode is installed: the watch's watchOS version is supported by that Xcode; a free Apple ID installs the watch app (expect the same 7-day expiry; the watch target is its own App ID, and free accounts limit App IDs and apps per device, with one forum report of a watch part failing to install).
