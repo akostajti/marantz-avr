@@ -234,7 +234,14 @@ export function createController(
         if (reading > 0) await new Promise((done) => setTimeout(done, SMART_QUIET_MS));
         const seen = volumeReports;
         command('MV?');
-        if (!(await waitFor(() => volumeReports > seen, SMART_READ_MS)) || !still()) return 'muted-unconfirmed';
+        if (!(await waitFor(() => volumeReports > seen, SMART_READ_MS)) || !still()) {
+          // The level shown may be the one from before the recall: forget it, so no step or unmute trusts it.
+          if (still()) {
+            update({ amp: { ...snapshot.amp, volume: null } });
+            command('MV?');
+          }
+          return 'muted-unconfirmed';
+        }
         volume = snapshot.amp.volume;
         if (volume === null || volume > snapshot.ceiling) break;
       }
@@ -464,8 +471,10 @@ export function createController(
 
     stepVolume(direction: 1 | -1, repeat = false): StepResult {
       if (snapshot.link !== 'connected' || isStandby(snapshot.amp)) return 'unavailable';
-      // A step unmutes the receiver: while muted above the limit that would bring back a loud level.
-      if (snapshot.amp.muted === true && snapshot.amp.volume !== null && snapshot.amp.volume > snapshot.ceiling) return 'limit';
+      // During a Smart Select recall a step would unmute at whatever level the preset brings.
+      if (smartSelecting) return 'unavailable';
+      // A step unmutes the receiver: while muted (or not known to be unmuted) above the limit that would bring back a loud level.
+      if (snapshot.amp.muted !== false && snapshot.amp.volume !== null && snapshot.amp.volume > snapshot.ceiling) return 'muted';
       const result = guard.request({
         direction,
         repeat,
@@ -530,7 +539,7 @@ export function createController(
       return zone2TurningOn;
     },
     toggleMute: () => {
-      if (snapshot.amp.muted === null) return false;
+      if (snapshot.amp.muted === null || (smartSelecting && snapshot.amp.muted)) return false;
       // Unmuting must not bring back a level above the limit (a muted receiver can sit above it, e.g. after a Smart Select).
       if (snapshot.amp.muted && (snapshot.amp.volume === null || snapshot.amp.volume > snapshot.ceiling)) return false;
       return control(snapshot.amp.muted ? 'MUOFF' : 'MUON');
