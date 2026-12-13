@@ -6,7 +6,7 @@ private let setupPort = 10443
 private let maxBody = 512 * 1024
 
 func isLanHost(_ host: String) -> Bool {
-    if host.range(of: "^[A-Za-z0-9-]+\\.local\\.?$", options: .regularExpression) != nil { return true }
+    if host.range(of: "^[A-Za-z0-9-]+\\.local\\.?$", options: [.regularExpression, .caseInsensitive]) != nil { return true }
     // Exactly four numbers without leading zeros: some resolvers read "010" as octal.
     let texts = host.split(separator: ".", omittingEmptySubsequences: false)
     let parts = texts.compactMap { text in UInt8(text).flatMap { String($0) == String(text) ? $0 : nil } }

@@ -3,7 +3,7 @@ import XCTest
 
 final class RulesTests: XCTestCase {
     func testSelfSignedIsAcceptedOnlyOnLanAddresses() {
-        for host in ["192.168.1.10", "10.0.0.1", "172.16.0.1", "172.31.255.1", "169.254.1.1", "receiver.local"] {
+        for host in ["192.168.1.10", "10.0.0.1", "172.16.0.1", "172.31.255.1", "169.254.1.1", "receiver.local", "receiver.LOCAL"] {
             XCTAssertTrue(isLanHost(host), host)
         }
         for host in ["8.8.8.8", "172.32.0.1", "127.0.0.1", "010.0.0.1", "192.168.1", "192.168..1.1",
@@ -18,6 +18,22 @@ final class RulesTests: XCTestCase {
         XCTAssertFalse(acceptsSelfSigned(method: trust, host: "192.168.1.10", port: 443))
         XCTAssertFalse(acceptsSelfSigned(method: trust, host: "8.8.8.8", port: 10443))
         XCTAssertFalse(acceptsSelfSigned(method: NSURLAuthenticationMethodHTTPBasic, host: "192.168.1.10", port: 10443))
+    }
+
+    func testBrowseRecoversWhenATypeHadBothFailedAndBeenDenied() {
+        var health = BrowseHealth()
+        health.fail("_http._tcp")
+        health.deny("_http._tcp")
+        XCTAssertTrue(health.ready("_http._tcp"))
+        XCTAssertFalse(health.ready("_http._tcp"))
+    }
+
+    func testBrowseStaysBrokenWhileAnyTypeIs() {
+        var health = BrowseHealth()
+        health.deny("_http._tcp")
+        health.fail("_raop._tcp")
+        XCTAssertFalse(health.ready("_http._tcp"))
+        XCTAssertTrue(health.ready("_raop._tcp"))
     }
 
     func testServiceNameDropsTheHardwareAddress() {

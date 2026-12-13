@@ -9,13 +9,29 @@ func serviceName(_ instance: String) -> String {
     instance.replacingOccurrences(of: "^[0-9A-Fa-f]{12}@", with: "", options: .regularExpression)
 }
 
+/// Which browse types are broken: the error is cleared once none is.
+struct BrowseHealth {
+    private var denied: Set<String> = []
+    private var failing: Set<String> = []
+    var isDenied: Bool { !denied.isEmpty }
+
+    mutating func deny(_ type: String) { denied.insert(type) }
+    mutating func fail(_ type: String) { failing.insert(type) }
+
+    /// True when this was the last broken type. A type can have both failed and been denied.
+    mutating func ready(_ type: String) -> Bool {
+        let wasDenied = denied.remove(type) != nil
+        let wasFailing = failing.remove(type) != nil
+        return (wasDenied || wasFailing) && denied.isEmpty && failing.isEmpty
+    }
+}
+
 final class Browse {
     private let queue: DispatchQueue
     private let service: (String, String, String) -> Void
     private let failure: (String) -> Void
     private let recovered: () -> Void
-    private var denied: Set<String> = []
-    private var failing: Set<String> = []
+    private var health = BrowseHealth()
     private var browsers: [String: NWBrowser] = [:]
     private var resolving: [ObjectIdentifier: NWConnection] = [:]
     private var stopped = false
@@ -45,16 +61,15 @@ final class Browse {
             guard let self = self, !self.stopped else { return }
             switch state {
             case .ready:
-                let wasBroken = self.denied.remove(type) != nil || self.failing.remove(type) != nil
-                if wasBroken, self.denied.isEmpty, self.failing.isEmpty { self.recovered() }
+                if self.health.ready(type) { self.recovered() }
             case .waiting(let error):
                 if Self.isDenied(error) { self.deny(type) }
             case .failed(let error):
                 browser?.cancel()
                 // A denied browse is not retried: coming back to the app starts a new one.
                 if Self.isDenied(error) { return self.deny(type) }
-                self.failing.insert(type)
-                if self.denied.isEmpty { self.failure("unavailable") }
+                self.health.fail(type)
+                if !self.health.isDenied { self.failure("unavailable") }
                 self.queue.asyncAfter(deadline: .now() + 1) { [weak self] in self?.start(type) }
             default:
                 break
@@ -74,7 +89,7 @@ final class Browse {
     }
 
     private func deny(_ type: String) {
-        denied.insert(type)
+        health.deny(type)
         failure("permission-denied")
     }
 
