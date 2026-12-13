@@ -62,6 +62,8 @@
 ## Still assumed
 | Assumption | Where it matters |
 |---|---|
+| `formiPhoneAppDirect` commands take effect | possible standalone watch mode |
+| `MainZoneXmlStatusLite` reports the current state (one reading did not match) | possible standalone watch mode, HTTP cross-check |
 | Setup Lock answers 423 to the settings pages (from the page's own script) | Network Control |
 | The official app can be connected at the same time | coexistence (not testable: it did not connect) |
 | Behaviour of a receiver without the settings pages: the app hides the setting | other models |

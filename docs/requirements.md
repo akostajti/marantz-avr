@@ -19,10 +19,11 @@ A LAN-only remote for one household's Marantz receiver. Reference device: NR1200
 | F9 | Soft volume ceiling (default 60, adjustable 30–98) |
 | F10 | If the receiver would leave the network in standby: say so, ask before turning it off, and offer to set Network Control to Always On |
 | F11 | Zone 2: power, volume (own steps and guard), mute, source (only those the receiver accepts) |
-| F12 | Apple Watch: volume and source through the iPhone app (`apple-watch.md`; later, not built) |
 
 ### Later
 Zone 2 and speaker A/B; tone, balance, subwoofer; Smart Select; sleep timer; setup settings; HEOS now-playing and transport; Android.
+
+F12 Apple Watch: volume and source through the iPhone app (`apple-watch.md`; not built).
 
 ## Rules
 - Volume is only changed by relative steps. A held button stops at the ceiling; that stop is the warning, and going higher takes separate taps, the first at least 300 ms after letting go.

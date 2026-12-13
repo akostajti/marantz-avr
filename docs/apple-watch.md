@@ -14,16 +14,16 @@ watch (SwiftUI) <-- WatchConnectivity --> iPhone app (the one controller) <-- te
 It needs the iPhone nearby and reachable. It is not a standalone remote.
 
 ## Screens
-Mockups: private design canvas "Marantz remote for Apple Watch".
+Mockups: private design canvas "Marantz remote for Apple Watch". The table is newer: where they differ (limit wording; checking, recalling and maximum states are not drawn), follow the table.
 
 | State | Shows | Controls |
 |---|---|---|
 | Volume (main) | source name, confirmed level | crown, − and +, source button |
 | Source | scrolling list, renamed names, unused hidden, current one ticked, long names truncated | crown scrolls; a tap picks and returns |
 | Source waiting | the new name with "…", dimmed, until the receiver confirms; on failure the old name returns | volume as main |
-| Limit reached | "Limit 60 reached" | crown up does nothing; + follows the limit rule below |
-| Above the limit | level and "Above limit 60" in red | crown down and −; crown up does nothing |
-| Muted | dimmed level, "Muted · tap − or + to unmute" | − and + only; **crown off** |
+| Limit reached | "Limit 60 reached · go higher on iPhone" | crown up and + do nothing |
+| Above the limit | level and "Above limit 60" in red | crown down and − |
+| Muted | dimmed level, "Muted · tap − or + to unmute"; at the limit "tap − to unmute" | − and + only; **crown off** |
 | Muted above the limit | "Muted above 60. Lower it at the amp." | volume off |
 | Connecting | no level, no source name | off |
 | Checking volume (a raise was never confirmed) | last level dimmed, "Checking volume…" | + off until the level is read again; − works |
@@ -42,23 +42,22 @@ The phone app's guard decides every step; the watch has no volume logic that cou
 - Crown: react to each detent, never to the accumulated rotation value. One detent is one step (0.5), one step in flight at a time; detents turned meanwhile are **discarded**, so a fast spin cannot add up to a jump or keep going after the hand stops. A small ▲/▼ shows a step is pending. Expect only a few steps a second.
 - The crown is for volume on the main screen only. On the source list it scrolls, and any turn left over on returning is thrown away.
 - The crown does nothing while muted (a step unmutes, and a sleeve can turn it), while mute is not yet known (the phone refuses a crown step unless mute is confirmed off), while the screen is dimmed (`isLuminanceReduced`) or on the turn that wakes it. The buttons are ignored while dimmed too, and the level is hidden there because it may be old.
-- Limit rule: a crown step never goes above the limit and never counts as the warning. The first + tap at the limit only warns ("Limit 60 reached"); a second tap at least 300 ms later and within 5 s goes up.
-- Watch buttons do not repeat: one tap is one step, sent when the finger lifts, so the 300 ms counts from letting go and no release message is needed.
-- The phone guard needs two changes before the watch can use it. A crown path that refuses above the limit and leaves the warning state untouched (today `repeat: true` still arms it). And a separate warning state for the watch, so a warning on the phone never lets a watch tap through, or the reverse.
+- **The watch never goes above the limit.** Going higher is done on the iPhone, with its warning and second tap. So the watch has no warning state and no double-tap timing, and a watch tap never arms or uses the phone's warning.
+- Watch buttons do not repeat: one tap is one step.
 - The watch shows only the level the receiver confirmed. The crown's own detent haptic is off; a light haptic marks each confirmed step and a different one the limit.
-- Muted, or mute not yet known, above the limit: no steps (the phone's `muted` result). No steps during a Smart Select recall.
+- The phone's rule for a watch step, in one sentence: it is sent only when the receiver is connected, no Smart Select recall is running, mute is known, a step up ends at or below the limit, a muted level is not above the limit, and, from the crown, mute is off.
 - After a step taken while muted the phone asks `MU?`: that the receiver reports the unmute by itself is assumed, not checked (`protocol-notes.md`). Check it on the amp.
 
 ## Messages
-Watch to phone: `hello`, `step {up|down, fromCrown}`, `source {code}`, each with an id and send time.
+Watch to phone: `hello`, `ticket`, `step {up|down, fromCrown, ticket}`, `source {code, ticket}`, each with an id.
 Phone to watch: `{link, receiverName, power, volume, volumeMax, volumeStale, muted, ceiling, recalling, source, sources[]}`, as the reply and as a push on change. A reply to a command also carries its id and outcome: `sent`, `limit`, `max`, `muted`, `busy`, `stale`, `unavailable` or `dropped`.
 
-- A step is pending until its outcome is not `sent`, or until the level changes; after 2 s the watch drops the mark and sends `hello`.
-- "Source waiting" ends when the receiver confirms the source. An outcome other than `sent`, or 2 s without confirmation, brings the old name back.
-- When the screen wakes or the iPhone stops being reachable, the watch clears the level and source and disables controls until a fresh `hello` reply arrives: a push may have been missed.
+- One command at a time. It ends only with the reply to its own id (a change from elsewhere does not end it), or after 2 s, when the watch drops it, does not resend, and sends `hello`.
+- "Source waiting" ends when a state confirms the chosen source. An outcome other than `sent`, or 2 s without confirmation, brings the old name back.
+- When the screen wakes or the iPhone stops being reachable, the watch clears the level and source and disables controls until a fresh `hello` reply arrives: a push may have been missed. While the screen is active it repeats `hello` with backoff until answered, and sends one when the iPhone becomes reachable again.
 
 - Commands use `sendMessage` only. Never `transferUserInfo` or application context, which deliver later: commands are never queued.
-- The phone drops a command older than 1 s, correcting for the difference between the two clocks (estimated from `hello`; the spike measures it and the delay of a background wake). No reply in 2 s: the watch shows "Connecting" and does not resend.
+- Old commands are not run, and no clocks are compared: before each command the watch asks for a one-time `ticket`, and the phone runs only a command that returns it within 1 s of issuing it. The watch gives up on a ticket that took more than 1 s to arrive. The spike measures both delays.
 - `source` accepts only a code from the phone's current list, and nothing in standby.
 - Input names are device input: shown as plain text, truncated.
 - The watch stores nothing.
@@ -72,6 +71,15 @@ A message from the watch can wake the iPhone app in the background. Our controll
 Until the spike passes, the honest behaviour is "Open the remote on iPhone" whenever the phone side is not live.
 
 Also check on a real watch whether a crown turn that wakes the screen reaches the app.
+
+## Changes the phone app needs
+Each with tests.
+- Lifecycle: today the app stops its controller when hidden (`useController`; `architecture.md`). A watch command must be able to start it, and waits for verify, connect and fresh volume and mute readings; until then the outcome is `unavailable`.
+- A watch step path with the rule above (today `stepVolume` allows a muted step below the limit, and `repeat: true` still arms the warning).
+- Ask `MU?` after a step taken while muted.
+- Make `volumeStale` and `recalling` visible to the bridge (both are private today).
+
+The spike passes only if a locked phone answers a watch message with the receiver connected.
 
 ## Order of work
 1. Install Xcode 26.3, then iOS phase 3 (the watch app depends on the phone's native network plugin).
